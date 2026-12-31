@@ -21,6 +21,20 @@ codeviz is a single Windows 11 program written in Go. Double-click `codeviz.exe`
 - What each file is: [MANIFEST.md](MANIFEST.md)
 - Other people's software inside it: [THIRD_PARTY.md](THIRD_PARTY.md)
 
+## See it
+
+**Source → machine code** — lwIP `icmp.c` on the ground, its compiled functions standing as towers, and gcc's debug line-table drawn as the threads between them:
+
+![codeviz: source to machine code](docs/screenshots/01-source-to-machine.jpg)
+
+**The security lens** — an at-a-glance STRIDE / CIA reading pinned onto the model:
+
+![codeviz: the security lens](docs/screenshots/02-security-lens.jpg)
+
+**Comparing two versions** — green is only in the new build, red only in the old; a freshly added compare-and-branch is the usual shape of a security fix:
+
+![codeviz: comparing two versions](docs/screenshots/03-version-diff.jpg)
+
 ## Install it
 
 Run **`codeviz-setup.exe`** and say Yes. That's all.
