@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeviz</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7eef0);--mut:light-dark(#5b666c,#93a4ab);--rule:light-dark(#dfe5e8,#22323a);--panel:light-dark(#f4f7f8,#121d21);--teal:light-dark(#0b5d63,#4fb3b9);--red:light-dark(#c8102e,#ff6b5a);--ok:light-dark(#1d7a46,#5fd39a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(4vw,18px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Libre Caslon Text",Georgia,"Times New Roman",serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,4.4vw,50px)}h2{font-size:26px;margin-bottom:6px}
+.lede{color:var(--mut);max-width:66ch;margin:8px 0 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.pill{font-size:14px;border:1px solid var(--rule);border-radius:999px;padding:5px 12px;display:inline-flex;gap:8px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}.pill.no .dot{background:var(--red)}.pill.no{border-color:var(--red)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.card p{margin:0;color:var(--mut);font-size:15px}
+label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+.row{display:flex;gap:8px}
+input[type=text],select{flex:1;font:15px Inter,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;min-height:42px;padding:0 10px}
+button{font:500 15px Inter,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;min-height:42px;padding:0 14px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--ink)}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink);margin-top:auto;min-height:46px}
+button.go:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;align-self:flex-start}
+.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#act{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);background:var(--panel)}
+#act .in{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--rule);border-top-color:var(--teal);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+pre{margin:0;white-space:pre-wrap;font:15px/1.55 Inter,"Segoe UI",sans-serif;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:12px;max-height:260px;overflow:auto;width:100%}
+.err{color:var(--red);font-weight:600}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font:600 13px Inter,"Segoe UI",sans-serif;color:var(--mut)}
+td.r{text-align:right;white-space:nowrap}
+.tag{font:600 12px Inter,sans-serif;border-radius:999px;padding:3px 9px;background:color-mix(in srgb,var(--teal) 16%,transparent);color:var(--teal);white-space:nowrap}
+.lk{background:none;border:0;padding:0;min-height:0;color:var(--teal);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}
+details{border:1px solid var(--rule);border-radius:12px;padding:14px 18px}
+summary{cursor:pointer;font-weight:600}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.note{color:var(--mut);font-size:14px;margin:6px 0 0}
+[hidden]{display:none!important}
+@media(max-width:1000px){.cards{grid-template-columns:1fr}.set{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+  <h1>codeviz</h1>
+  <p class="lede">Source code or a compiled program, as a 3D model you can walk around: the code on the ground, the machine instructions standing up as towers, and threads showing which line became which instructions.</p>
+  <div class="tools" id="tools"></div>
+</div></header>
+
+<section id="act" class="band" hidden><div class="in" id="actIn"></div></section>
+
+<section class="band"><div class="in cards">
+  <div class="card">
+    <h2>From source</h2>
+    <p>Pick a C or C++ file. It is compiled twice, plain and optimised, so you can see what the optimiser did.</p>
+    <div><label for="sFile">Source file</label><div class="row"><input type="text" id="sFile" placeholder="D:\project\file.c"><button data-pick="sFile" data-kind="source">Choose…</button></div></div>
+    <div><label for="sFlags">Compiler flags (optional)</label><input type="text" id="sFlags" placeholder="-I D:\project\include -DNAME=1" style="width:100%"></div>
+    <div><label for="sLev">Builds to compare</label><select id="sLev" style="width:100%"><option value="O0,O2">Plain (-O0) and optimised (-O2)</option><option value="O0,O1">-O0 and -O1</option><option value="O0,O3">-O0 and -O3</option><option value="O0,Os">-O0 and smallest (-Os)</option><option value="O2">Optimised only (-O2)</option></select></div>
+    <button class="go" id="sGo">Build the page</button>
+  </div>
+  <div class="card">
+    <h2>From a program</h2>
+    <p>No source needed. Pick an .exe, .dll or any binary. Ghidra rebuilds the C for each function, which takes a minute or two.</p>
+    <div><label for="bFile">Program</label><div class="row"><input type="text" id="bFile" placeholder="D:\tools\program.exe"><button data-pick="bFile" data-kind="binary">Choose…</button></div></div>
+    <p class="note">Big programs take longer. Very large ones (tens of thousands of functions) are not practical yet.</p>
+    <button class="go" id="bGo">Take it apart</button>
+  </div>
+  <div class="card">
+    <h2>Compare two versions</h2>
+    <p>See exactly what changed between an old and a new version, down to the instruction. New checks are flagged.</p>
+    <div class="seg" role="group" aria-label="What to compare"><button id="dSrc" aria-pressed="false">Source files</button><button id="dBin" aria-pressed="true">Programs</button></div>
+    <div><label for="dOld">Old version</label><div class="row"><input type="text" id="dOld"><button data-pick="dOld" data-kind="binary">Choose…</button></div></div>
+    <div><label for="dNew">New version</label><div class="row"><input type="text" id="dNew"><button data-pick="dNew" data-kind="binary">Choose…</button></div></div>
+    <div id="dFlagsBox" hidden><label for="dFlags">Compiler flags (optional)</label><input type="text" id="dFlags" placeholder="-I D:\project\include" style="width:100%"></div>
+    <button class="go" id="dGo">Compare</button>
+  </div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Your pages</h2>
+  <p class="note" id="where" style="margin-bottom:12px"></p>
+  <table id="pages"></table>
+</div></section>
+
+<section class="band"><div class="in">
+  <details id="setBox">
+    <summary>Settings</summary>
+    <div class="set">
+      <div><label for="gDir">Ghidra folder</label><input type="text" id="gDir" style="width:100%"><p class="note">The folder that contains <b>support\analyzeHeadless.bat</b>.</p></div>
+      <div><label for="jHome">Java folder (JDK 21 or newer)</label><input type="text" id="jHome" style="width:100%"><p class="note">Leave empty to use the JAVA_HOME already set on this PC.</p></div>
+      <div><label for="wsl">WSL distribution with gcc</label><input type="text" id="wsl" style="width:100%" placeholder="picked automatically"><p class="note">Only used for "From source".</p></div>
+      <div><label for="oDir">Where pages are saved</label><input type="text" id="oDir" style="width:100%"></div>
+      <div><label for="upx">UPX program (optional)</label><input type="text" id="upx" style="width:100%" placeholder="path to upx.exe"><p class="note" id="upxNote">Lets codeviz open programs packed with UPX, by unpacking a copy first.</p></div>
+    </div>
+    <div class="row" style="margin-top:14px;align-items:center"><button id="save">Save settings</button><span class="note" id="saved" style="margin:0"></span></div>
+  </details>
+</div></section>
+
+<script>
+{
+const $ = s => document.getElementById(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = async (method, path, body) => {
+  const r = await fetch(path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+  let j = null; try { j = await r.json(); } catch (e) {}
+  return {status: r.status, body: j};
+};
+/* split "-I a\b -DX="two words"" into arguments */
+const splitArgs = s => { const out = []; let cur = '', q = null, has = false;
+  for (const c of s) { if (q) { if (c === q) q = null; else cur += c; } else if (c === '"' || c === "'") { q = c; has = true; } else if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ''; has = false; } else cur += c; }
+  if (cur || has) out.push(cur); return out; };
+let diffKind = 'binary', busy = false;
+
+function tools(t) {
+  $('tools').innerHTML = [['compiler', 'C compiler'], ['ghidra', 'Ghidra'], ['java', 'Java']].map(([k, n]) =>
+    `<span class="pill ${t[k] ? '' : 'no'}" title="${esc(t[k + '_detail'])}"><span class="dot"></span>${n}${t[k] ? '' : ': ' + esc(t[k + '_detail'])}</span>`).join('');
+  $('upxNote').textContent = t.upx ? 'UPX found: programs packed with UPX are unpacked automatically (a copy, never run).' : 'Not found. Lets codeviz open programs packed with UPX, by unpacking a copy first. Get it from upx.github.io.';
+  $('where').textContent = 'Saved in ' + t.out_dir + '. Each page is a folder you can copy, share or publish.';
+}
+async function loadSettings() {
+  const r = await api('GET', '/api/settings'); if (!r.body) return;
+  const s = r.body.settings; $('gDir').value = s.ghidra_dir || ''; $('jHome').value = s.java_home || ''; $('wsl').value = s.wsl_distro || ''; $('oDir').value = s.out_dir || ''; $('upx').value = s.upx_path || '';
+  tools(r.body.tools);
+}
+async function loadPages() {
+  const r = await api('GET', '/api/pages'); const rows = (r.body || []).sort((a, b) => b.built - a.built);
+  $('pages').innerHTML = rows.length ? `<thead><tr><th>Page</th><th>Made from</th><th>Built</th><th></th></tr></thead><tbody>${rows.map(p =>
+    `<tr><td><button class="lk" data-open="${esc(p.page)}">${esc(p.title)}</button><div class="note" style="margin:0">${esc(p.name)}</div></td>
+     <td><span class="tag">${p.is_diff ? 'Comparison' : p.kind === 'binary' ? 'Program' : 'Source'}</span> ${p.units > 1 ? p.units + ' functions' : ''}</td>
+     <td>${new Date(p.built * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}</td>
+     <td class="r"><button data-open="${esc(p.page)}">Open</button> <button data-folder="${esc(p.name)}">Folder</button> <button data-del="${esc(p.name)}">Delete</button></td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="note">Nothing yet. Build your first page above.</td></tr></tbody>';
+  $('pages').querySelectorAll('[data-open]').forEach(b => b.onclick = () => location.href = b.dataset.open);
+  $('pages').querySelectorAll('[data-folder]').forEach(b => b.onclick = () => api('POST', `/api/pages/${b.dataset.folder}/open`, {}));
+  $('pages').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (b.dataset.sure) { api('POST', `/api/pages/${b.dataset.del}/delete`, {}).then(loadPages); return; }
+    b.dataset.sure = 1; b.textContent = 'Really delete?'; b.style.borderColor = 'var(--red)'; b.style.color = 'var(--red)';
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; b.style.borderColor = b.style.color = ''; } }, 4000);
+  });
+}
+function setBusy(on) { busy = on; ['sGo', 'bGo', 'dGo'].forEach(i => $(i).disabled = on); }
+function show(html) { $('act').hidden = false; $('actIn').innerHTML = html; }
+async function start(path, body, what) {
+  if (busy) return;
+  setBusy(true); const t0 = Date.now();
+  show(`<span class="spin"></span><span>${esc(what)}…</span>`);
+  let r = await api('POST', path, {...body, wait: false});
+  if (r.status >= 400 && !(r.body && r.body.id)) { setBusy(false); return show(`<span class="err">Could not start.</span><pre>${esc(r.body ? r.body.error : 'No answer from codeviz.')}</pre>`); }
+  let job = r.body;
+  while (job.status === 'queued' || job.status === 'running') {
+    const s = Math.round((Date.now() - t0) / 1000);
+    show(`<span class="spin"></span><span>${esc(job.message || what)}… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`);
+    job = (await api('GET', `/api/jobs/${job.id}?wait=2`)).body || job;
+  }
+  setBusy(false);
+  if (job.status === 'done') { show(`<span>Done in ${job.seconds} s. Opening…</span>`); location.href = job.result.page; }
+  else { show(`<span class="err">That didn't work.</span><pre>${esc(job.error)}</pre>`); loadPages(); }
+}
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
+  const kind = b.dataset.pick.startsWith('d') ? diffKind : b.dataset.kind;
+  const r = await api('POST', '/api/pick', {kind, title: 'Choose a file'});
+  if (r.body && r.body.path) $(b.dataset.pick).value = r.body.path;
+});
+const need = (id, what) => { const v = $(id).value.trim().replace(/^"|"$/g, ''); if (!v) { show(`<span class="err">Choose ${what} first.</span>`); $(id).focus(); } return v; };
+$('sGo').onclick = () => { const f = need('sFile', 'a source file'); if (f) start('/api/source', {file: f, flags: splitArgs($('sFlags').value), levels: $('sLev').value}, 'Compiling'); };
+$('bGo').onclick = () => { const f = need('bFile', 'a program'); if (f) start('/api/binary', {file: f}, 'Starting Ghidra'); };
+$('dGo').onclick = () => { const o = need('dOld', 'the old version'); if (!o) return; const n = need('dNew', 'the new version'); if (!n) return;
+  start('/api/diff', {kind: diffKind, old: o, new: n, flags: diffKind === 'source' ? splitArgs($('dFlags').value) : []}, diffKind === 'source' ? 'Compiling both versions' : 'Starting Ghidra (it runs once for each version)'); };
+const setKind = k => { diffKind = k; $('dSrc').setAttribute('aria-pressed', k === 'source'); $('dBin').setAttribute('aria-pressed', k === 'binary'); $('dFlagsBox').hidden = k !== 'source'; };
+$('dSrc').onclick = () => setKind('source'); $('dBin').onclick = () => setKind('binary');
+$('save').onclick = async () => {
+  const r = await api('POST', '/api/settings', {ghidra_dir: $('gDir').value, java_home: $('jHome').value, wsl_distro: $('wsl').value, out_dir: $('oDir').value, upx_path: $('upx').value});
+  if (r.body && r.body.tools) { tools(r.body.tools); $('saved').textContent = 'Saved.'; loadPages(); } else $('saved').textContent = 'Could not save: ' + (r.body ? r.body.error : '');
+  setTimeout(() => $('saved').textContent = '', 4000);
+};
+loadSettings(); loadPages();
+}
+</script>
+</body>
+</html>

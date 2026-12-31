@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--TITLE--></title>
+<meta name="claude:search" content="A rotatable 3D model of code: every source line is a bar on a ground plane and every machine instruction is a block in a tower, joined by threads that show which line became which instructions. Works for compiled source (compare optimisation levels) or a stripped binary decompiled by Ghidra, where each function is a building in a city you can open. It can also compare two versions and light up exactly which lines and instructions changed, like a patch diff you can walk around. Like a code city crossed with a disassembler.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: a precise, slightly gleeful engineering model — calm type, the scene does the shouting.
+   IDEA: a surveyor's model on a white table: the source file is the ground plan, the compiled code stands up from it.
+   PICTURE: the 3D scene — source lines as a terraced strip, instructions as towers, DWARF threads between them.
+   COLOUR and TYPE: white / night #0d1416, ink, deep teal #0b5d63 for source-to-code, red for branches; Libre Caslon titles, Inter body, JetBrains Mono for code.
+   LAYOUT: modest title, scene full width with inspector beside it (stacked on narrow), then findings and the legend. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7eef0);--mut:light-dark(#5b666c,#93a4ab);--rule:light-dark(#dfe5e8,#22323a);--panel:light-dark(#f4f7f8,#121d21);--teal:light-dark(#0b5d63,#4fb3b9);--red:light-dark(#c8102e,#ff6b5a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,46px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+.lede{max-width:70ch;color:var(--mut);margin:10px 0 0}
+.lede b{color:var(--ink);font-weight:600}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+code{overflow-wrap:anywhere}
+.top{padding-bottom:14px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 380px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.fig{position:relative;height:min(76vh,780px);min-height:420px;touch-action:none}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.fig canvas:active{cursor:grabbing}
+.ctl{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.ctl>*{pointer-events:auto}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg button,.btn{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--bg);border:0;padding:0 14px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn{border:1px solid var(--rule);border-radius:8px}
+.btn:hover,.seg button:hover{background:var(--panel)}.seg button[aria-pressed=true]:hover{background:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:0 10px;min-height:40px;cursor:pointer}
+.chk input{width:16px;height:16px;accent-color:var(--teal)}
+select{font:14px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;min-height:40px;padding:0 8px}
+.go{display:inline-flex;gap:0;border:1px solid var(--rule);border-radius:8px;background:var(--bg);overflow:hidden}
+.go input{width:5.5em;font:16px Inter,sans-serif;border:0;padding:0 8px;background:transparent;color:var(--ink)}
+.go button{border-left:1px solid var(--rule)}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mut);pointer-events:none;background:color-mix(in srgb,var(--bg) 80%,transparent);padding:2px 8px;border-radius:6px}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px}
+aside{border-left:1px solid var(--rule);background:var(--panel);padding:16px 18px;overflow:auto;height:min(76vh,780px);min-height:420px}
+aside h3{font:600 15px Inter,sans-serif;margin:0 0 4px}
+aside .sub{color:var(--mut);font-size:14px;margin:0 0 10px}
+.ctx{margin:0 0 12px;padding:8px 0;background:var(--bg);border:1px solid var(--rule);border-radius:8px;overflow-x:auto;line-height:1.5}
+.ctx div{white-space:pre;padding:0 10px}
+.ctx .cur{background:color-mix(in srgb,var(--teal) 18%,transparent);font-weight:600}
+.ctx .n{color:var(--mut);display:inline-block;width:3.2em;user-select:none}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:600 13px Inter,sans-serif;color:var(--mut)}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.asm td{font-family:"JetBrains Mono",monospace;font-size:12.5px;padding:3px 6px}
+.asm td:first-child{color:var(--mut)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.note{font-size:14px;color:var(--mut);margin:8px 0}
+.tour{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.tour button{font:13px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:999px;padding:0 12px;min-height:36px;cursor:pointer}
+.tour button:hover{border-color:var(--teal)}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);max-width:1240px}
+.facts{margin:0;padding:0;list-style:none}
+.facts li{padding:10px 0;border-bottom:1px solid var(--rule)}
+.facts b{font-weight:600}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 18px;margin-top:8px;font-size:14px}
+.big{font:400 clamp(34px,4vw,44px)/1 "Libre Caslon Text",serif}
+.kpis{display:flex;flex-wrap:wrap;gap:28px;margin:4px 0 18px}
+.kpis div span{display:block;font-size:13px;color:var(--mut)}
+a{color:var(--teal)}
+.foot{color:var(--mut);font-size:13px;max-width:1240px}
+.lk{background:none;border:0;padding:0;color:var(--teal);font:inherit;cursor:pointer;text-decoration:underline;text-align:left}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.card h4{font:600 16px/1.3 Inter,sans-serif;margin:8px 0 6px}.card p{margin:6px 0;font-size:14.5px;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ltr{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;font:600 13px Inter,sans-serif}
+.cia{display:inline-grid;place-items:center;height:24px;padding:0 7px;border-radius:6px;border:1px solid var(--rule);font:600 12px Inter,sans-serif;color:var(--mut)}
+.vd{font:600 12px Inter,sans-serif;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.vd-handled{background:color-mix(in srgb,var(--teal) 16%,transparent);color:var(--teal)}
+.vd-design{background:color-mix(in srgb,var(--mut) 16%,transparent);color:var(--mut)}
+.vd-watch{background:#f2b13433;color:light-dark(#8a5a00,#f2c46a)}
+.frow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;margin:0 0 6px;font:14px/1.35 Inter,sans-serif;color:var(--ink);cursor:pointer;min-height:44px}
+.frow:hover{border-color:var(--ink)}.frow span.t{flex:1}
+.strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:18px 0}
+.strip button{background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:12px;text-align:left;cursor:pointer;color:var(--ink);font:14px/1.3 Inter,sans-serif;min-height:44px}
+.strip button[aria-pressed=false]{opacity:.4}.strip button[aria-pressed=false] b{text-decoration:line-through}
+.tgrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.tgl{width:100%;font:600 13px Inter,sans-serif;color:var(--mut)}
+.tg{font:600 13px Inter,sans-serif;color:var(--mut);background:transparent;border:1px solid var(--rule);border-radius:999px;padding:0 12px;min-height:36px;cursor:pointer}
+.tg span{font-weight:400}.tgrow .lk{font-size:13px;margin-left:6px;min-height:36px}
+.ciat{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:10px;min-height:44px}
+.ciat .dot{width:14px;height:14px;border-radius:50%;background:var(--ink)}
+.ciat[aria-pressed=false] .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--mut)}
+.off{opacity:.35}
+.strip b{display:block;font:400 34px/1 "Libre Caslon Text",serif;margin-bottom:6px}
+.strip small{display:block;color:var(--mut);font-size:13px;margin-top:4px}
+.ciag{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin:8px 0 22px}
+.ciag h3{font:400 24px "Libre Caslon Text",serif;margin:0 0 2px}.ciag p{margin:0 0 8px;color:var(--mut);font-size:14px}
+.ciag ul{list-style:none;margin:0;padding:0}.ciag li{padding:6px 0;border-bottom:1px solid var(--rule);font-size:14.5px}
+#secBand{border-bottom:1px solid var(--rule)}#secBand .in{max-width:1240px}
+@media(max-width:800px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.ciag{grid-template-columns:1fr}}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--rule);height:auto;min-height:0}.grid{grid-template-columns:1fr}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-h);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:13px}.fig{height:68vh;min-height:380px}.hint{display:none}.seg button,.btn{padding:0 10px}table{font-size:13px}}
+[hidden]{display:none!important}
+.frow b.mono{font-size:13px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="band top">
+  <h1 id="ttl"><!--TITLE--></h1>
+  <p class="lede" id="lede"></p>
+</header>
+<section class="stage">
+  <div class="fig" id="fig">
+    <canvas id="cv" aria-label="3D model of source lines and machine instructions"></canvas>
+    <div class="load" id="load">Loading…</div>
+    <div class="ctl">
+      <button class="btn" id="cityBtn" hidden>← All functions</button>
+      <div class="seg" role="group" aria-label="Build" id="lvSeg" hidden></div>
+      <label class="chk u"><input type="checkbox" id="tThreads" checked>Threads</label>
+      <label class="chk u"><input type="checkbox" id="tJumps" checked>Jumps</label>
+      <label class="chk u"><input type="checkbox" id="tCalls" checked>Calls</label>
+      <label class="chk u" id="chgLbl" hidden><input type="checkbox" id="tChg" checked>Changes only</label>
+      <select id="fnSel" class="u" aria-label="Fly to function" hidden><option value="">Fly to…</option></select>
+      <form class="go u" id="goForm"><input id="goLine" inputmode="numeric" placeholder="Line" aria-label="Go to source line"><button class="btn" style="border:0;border-left:1px solid var(--rule);border-radius:0">Go</button></form>
+      <button class="btn" id="reset">Reset view</button>
+      <button class="btn" id="secBtn" aria-pressed="false" hidden>Security lens</button>
+    </div>
+    <div class="hint">Drag to rotate · scroll or pinch to zoom · right-drag to pan · tap to pin or open</div>
+  </div>
+  <aside id="insp" aria-live="polite"></aside>
+</section>
+<section class="band" id="secBand" hidden>
+  <div class="in">
+    <h2>Security lens: STRIDE and CIA</h2>
+    <p class="lede" id="secScope" style="margin-top:0"></p>
+    <div class="strip" id="secStrip" role="group" aria-label="Filter by STRIDE threat"></div>
+    <div class="ciag" id="secCia"></div>
+    <table class="stack" id="secTab"></table>
+  </div>
+</section>
+<section class="band">
+  <div class="grid">
+    <div>
+      <h2 id="factsH">What the compiler did</h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="scroll"><table id="ftab"></table></div>
+      <ul class="facts" id="facts" style="margin-top:14px"></ul>
+    </div>
+    <div>
+      <h2>Reading the towers</h2>
+      <p class="note" style="margin-top:0">Each block is one instruction, coloured by what it does and as wide as its encoding in bytes. Arcs beside a tower are jumps (red: conditional, dark red: always). Arcs climbing away are calls. Counts are for what you're viewing.</p>
+      <div class="legend" id="legend"></div>
+      <h2 style="margin-top:28px">On the ground strip</h2>
+      <div class="legend" id="legend2"></div>
+    </div>
+  </div>
+</section>
+<footer class="band foot" id="foot"></footer>
+<script type="application/json" id="data">/*DATA*/</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = s => document.getElementById(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CLS = {
+  move:['Move / load / store','#7f939d'], alu:['Arithmetic & logic','#13898f'], cmp:['Compare / test / set','#d9a21b'],
+  jcc:['Conditional jump','#e3263f'], jmp:['Unconditional jump','#8e1530'], call:['Call','#2f7fc1'],
+  ret:['Return','#7a4fb0'], stack:['Push / pop (stack frame)','#aab7be'], pad:['Padding (nop)','#dde3e6'], other:['Other','#ef8a3c']
+};
+const KIND = {code:'Code', comment:'Comment', pp:'Preprocessor directive', dead:'Switched off by #if', blank:'Blank'};
+const STRIDE = {S:['Spoofing','Pretending to be someone else','#e0457b','#fff'], T:['Tampering','Changing data you shouldn\'t','#f2b134','#14161a'], R:['Repudiation','Denying you did it','#9b7ede','#fff'],
+  I:['Information disclosure','Seeing what you shouldn\'t','#1fa2b0','#fff'], D:['Denial of service','Stopping it working','#ef6c33','#fff'], E:['Elevation of privilege','Gaining powers you shouldn\'t, like running your own code','#3d6ee0','#fff']};
+const CIAN = {C:['Confidentiality','Only the right people see it'], I:['Integrity','Nobody changes it unnoticed'], A:['Availability','It works when it\'s needed']};
+const VERD = {handled:'Handled', design:'By design', watch:'Worth watching'};
+const ADD = '#2e9e5b', REM = '#d64545', CHG = '#f2b134';
+const DZ = .12, DX = .06, TX = 8.2, BH = .075, TD = 1.05, HPI = .1, WRAP = 360, LABEL_D = 30, WATCH = '#ef6c33';
+let D, U, LV, SEC = null, opt, mode = 'unit', pinned = null, hover = null, labels = [];
+let secOn = false, sOn = new Set('STRIDE'), cOn = new Set('CIA'), pins = [], secGrp = null;
+const store = (k, v) => { try { v === undefined ? 0 : localStorage.setItem('codeviz-' + D.title + '-' + k, v); return localStorage.getItem('codeviz-' + D.title + '-' + k); } catch (e) { return null; } };
+const fnOf = l => U.funcs.find(f => l >= f.start && l <= f.end);
+const lvLabel = id => (D.levels.find(l => l.id === id) || {}).label || id;
+const multi = () => D.units.length > 1;
+const alias = s => (D.alias && D.alias[s]) || s;
+const secAct = () => SEC ? SEC.findings.filter(f => f.stride.some(k => sOn.has(k)) && (cOn.size === 3 || f.cia.some(k => cOn.has(k)))) : [];
+const secAt = l => secAct().filter(f => f.lines.includes(l));
+const lead = f => f.stride.find(k => sOn.has(k)) || f.letter;
+const secLive = () => secOn && SEC && mode === 'unit';
+const chgOn = () => !!D.diff && $('tChg').checked;
+
+/* ---------- automatic security lens ----------
+   Every page gets a STRIDE / CIA lens. If the page carries hand-written findings they are used; otherwise the
+   lens is worked out from what the code calls. It shows where a reviewer should look and what the build already
+   protects. It cannot see logic, so "worth watching" is a question to answer, not a bug. */
+const RULES = [
+  ['fortified', 'Size-checked copy', 'ET', 'I', 'handled', /^(memcpy|memmove|memset|strcpy|strncpy|strcat|strncat|stpcpy|sprintf|snprintf|vsprintf|vsnprintf|read|recv|recvfrom|fgets|fread)_chk$/,
+    'These copies are size-checked by the compiler', 'Copying into a buffer that is too small overwrites whatever sits next to it in memory.', 'The build swapped the plain call for a checked one that knows the buffer\'s size and stops the program rather than overflow.', 'Nothing needed. Keep building with fortification on.'],
+  ['canary', 'Stack guard', 'ET', 'I', 'handled', /^(stack_chk_fail|security_check_cookie|GSHandlerCheck\w*)$/,
+    'A stack guard protects this function', 'A buffer overflow on the stack can overwrite the return address and redirect the program.', 'The compiler placed a guard value on the stack and checks it before returning. If it changed, the program stops.', 'Nothing needed. This is a safety net, not a cure: the overflow itself is still a bug.'],
+  ['checked', 'Checked variant', 'ET', 'I', 'handled', /^(str|mem|wcs|sprintf|vsprintf|strn|wcsn)\w*_s$/,
+    'Uses the bounds-checked versions', 'The classic string functions trust the caller about sizes.', 'This code calls the _s variants, which take the destination size and refuse to overrun it.', 'Nothing needed. Check the size passed is the real buffer size.'],
+  ['unbounded', 'Unbounded copy', 'ET', 'I', 'watch', /^(strcpy|strcat|sprintf|vsprintf|gets|scanf|sscanf|fscanf|wcscpy|wcscat|lstrcpy[AW]?|lstrcat[AW]?|stpcpy)$/,
+    'Copies with no size limit', 'These functions copy until the input ends, however big the destination is. If an attacker controls the input, they control how far it writes: the classic route to running their own code.', 'Nothing in the call itself limits the size. Safety depends entirely on checks made beforehand.', 'Find where the input comes from and confirm its length is checked first. Prefer the sized versions (snprintf, strlcpy).'],
+  ['sized', 'Sized copy', 'EI', 'IC', 'watch', /^(memcpy|memmove|strncpy|strncat|bcopy|snprintf|vsnprintf|memset|wmemcpy|RtlCopyMemory|CopyMemory|RtlMoveMemory)$/,
+    'Copies a caller-supplied number of bytes', 'The size is an argument. If it can be larger than the destination, the copy overflows; if larger than the source, it leaks neighbouring memory.', 'These calls do exactly what the size says. Whether that is safe depends on where the size came from.', 'Trace the size back. Look for a comparison against the buffer size before the call (in a diff, a new one is usually the fix).'],
+  ['exec', 'Runs programs', 'ET', 'IC', 'watch', /^(system|popen|exec[lv]p?e?|posix_spawnp?|fork|vfork|CreateProcess(AsUser)?[AW]|ShellExecute(Ex)?[AW]|WinExec|LoadLibrary(Ex)?[AW]|dlopen)$/,
+    'Starts other programs or loads code', 'If any part of the command, path or library name comes from outside, an attacker can run something of their choosing with this program\'s rights.', 'The call runs what it is given.', 'Check every argument is fixed or strictly validated, and that paths are absolute.'],
+  ['input', 'Outside data', 'ST', 'I', 'design', /^(recv|recvfrom|recvmsg|read|fread|fgets|getline|getenv|secure_getenv|getchar|fgetc|WSARecv(From)?|ReadFile|InternetReadFile|accept|GetEnvironmentVariable[AW])$/,
+    'Takes in data from outside', 'Everything read here is chosen by someone else: a network peer, a file, the environment. It may be forged, oversized or malformed.', 'This is where untrusted data enters. Nothing here can vouch for who sent it.', 'Treat what arrives as hostile until checked. Follow it to the copies and length calculations it feeds.'],
+  ['output', 'Sends data', 'I', 'C', 'design', /^(send|sendto|sendmsg|write|pwrite|WSASend(To)?|WriteFile|InternetWriteFile)$/,
+    'Sends data out', 'Whatever is in the buffer leaves the program. If the length is too generous, or the buffer was not fully filled, leftover memory goes with it.', 'The call sends exactly the bytes and length it is given.', 'Check the length matches what was actually written into the buffer, and that buffers are zeroed or fully initialised.'],
+  ['print', 'Messages', 'I', 'C', 'design', /^(printf|fprintf|vfprintf|vprintf|dprintf|puts|fputs|putchar|fputc|perror|fwrite|printf_chk|fprintf_chk|vfprintf_chk|wprintf)$/,
+    'Prints messages', 'Messages can reveal more than intended (paths, addresses, internal state). A format string built from outside input is a bug in its own right.', 'Text is written to the console or a file.', 'Check format strings are fixed text, and that error messages do not say more than the reader needs.'],
+  ['log', 'Audit trail', 'R', '', 'handled', /^(syslog|vsyslog|openlog|ReportEvent[AW]|OutputDebugString[AW]|error|error_at_line|warn|warnx|err|errx|verr|vwarn)$/,
+    'Leaves a record of what happened', 'Without a record, nobody can later show what the program did, or for whom.', 'The code reports events or errors through the system\'s logging calls.', 'Make sure the record includes who and when, and that it cannot be forged by the input being logged.'],
+  ['alloc', 'Allocation', 'D', 'A', 'watch', /^(malloc|calloc|realloc|reallocarray|alloca|strdup|strndup|HeapAlloc|HeapReAlloc|VirtualAlloc(Ex)?|LocalAlloc|GlobalAlloc|aligned_alloc|posix_memalign)$/,
+    'Asks for memory', 'If the size comes from outside, an attacker can ask for a great deal and exhaust the machine. If the size calculation overflows, the buffer is smaller than the code believes.', 'Memory is requested here. A failed request must be handled, or the next line crashes.', 'Check the size has an upper limit, that the multiplication cannot wrap, and that a failed allocation is handled.'],
+  ['free', 'Freeing', 'ED', 'IA', 'watch', /^(free|HeapFree|VirtualFree(Ex)?|LocalFree|GlobalFree|cfree)$/,
+    'Gives memory back', 'Using memory after it is freed, or freeing it twice, corrupts the allocator. Both are common, serious bugs.', 'Memory is released here. Nothing stops the old pointer being used again.', 'Check each buffer is freed exactly once on every path, and that the pointer is not used afterwards.'],
+  ['exit', 'Can stop', 'D', 'A', 'design', /^(exit|_exit|_Exit|abort|quick_exit|assert_fail|assert|ExitProcess|TerminateProcess|FatalAppExit[AW]|FatalExit|RaiseFailFastException)$/,
+    'Can stop the whole program', 'If an attacker can steer execution here with bad input, they can switch the program off.', 'The program ends at this call.', 'For a service, check that malformed input is rejected and survived, not treated as fatal.'],
+  ['priv', 'Privileges', 'E', 'IC', 'watch', /^(setuid|setgid|seteuid|setegid|setreuid|setregid|setresuid|setresgid|setgroups|initgroups|chroot|cap_set_proc|cap_set_flag|cap_free|cap_get_proc|prctl|AdjustTokenPrivileges|ImpersonateLoggedOnUser|OpenProcessToken|SetThreadToken|RevertToSelf)$/,
+    'Changes its own privileges', 'Dropping privileges in the wrong order, or not checking that it worked, leaves the program more powerful than intended.', 'The program adjusts what it is allowed to do.', 'Check the return value of every one of these calls, and that privileges are dropped before untrusted data is handled.'],
+  ['file', 'Files and settings', 'TI', 'IC', 'design', /^(open|open64|openat|fopen|fopen64|creat|unlink|rename|chmod|fchmod|chown|access|stat|lstat|mkdir|rmdir|symlink|readlink|CreateFile[AW]|DeleteFile[AW]|MoveFile(Ex)?[AW]|CopyFile(Ex)?[AW]|RegSetValue(Ex)?[AW]|RegCreateKey(Ex)?[AW]|RegOpenKey(Ex)?[AW]|RegQueryValue(Ex)?[AW])$/,
+    'Touches files or settings', 'A path built from outside input can point somewhere unexpected. A check followed by a separate use can be raced.', 'Files or settings are opened, changed or removed here.', 'Check where each path comes from, and that a check and the use it guards cannot be separated.'],
+  ['net', 'Network', 'S', 'CI', 'design', /^(socket|bind|listen|connect|getaddrinfo|gethostbyname\w*|getnameinfo|setsockopt|WSASocket[AW]|WSAStartup|WSAConnect|InternetOpen(Url)?[AW]|InternetConnect[AW]|HttpSendRequest[AW]|WinHttp\w+)$/,
+    'Talks on the network', 'A network address proves nothing about who is at the other end, and traffic can be read or changed on the way.', 'Connections are set up here. That alone neither authenticates the peer nor protects the data.', 'If identity or secrecy matters, look for TLS or another authenticated channel on top.'],
+  ['rand', 'Weak randomness', 'SI', 'C', 'watch', /^(rand|srand|random|srandom|rand_r|drand48|lrand48|mrand48)$/,
+    'Uses predictable random numbers', 'These generators are meant for simulations. Their output can be predicted, so tokens, keys or ids made from them can be guessed.', 'A general-purpose random number generator is used.', 'Fine for jitter or sampling. For anything secret, use the system\'s secure generator (getrandom, BCryptGenRandom).'],
+];
+const baseName = s => String(s || '').replace(/@.*$/, '').replace(/^_+/, '').replace(/^imp_+/, '');
+const ruleOf = s => { const b = baseName(s); return RULES.find(r => r[5].test(b)); };
+const mkFinding = (r, lines, calls) => ({id: r[0], short: r[1], letter: r[2][0], stride: [...r[2]], cia: [...r[3]], verdict: r[4], title: r[6], risk: r[7], control: r[8], fix: r[9],
+  anchor: lines[0] || 0, lines, calls: [...calls].sort(), auto: true});
+const NEWCHECK = ['newcheck', 'New check', 'ET', 'I', 'handled', null, 'A check was added in this version', 'The old version went ahead without this test. Whatever it guards against was possible before.', 'The new build compares and branches here where the old one did not. That is the usual shape of a security fix.', 'Read what the check rejects: that tells you what the old version would accept.'];
+function autoFindings() {        /* for the open unit, with line numbers */
+  const by = new Map();
+  LV[opt].flat.forEach(({x}) => { if (!x.s || !(x.c === 'call' || x.c === 'jmp')) return; const r = ruleOf(x.s); if (!r) return;
+    const e = by.get(r) || by.set(r, {lines: new Set(), calls: new Set()}).get(r); e.calls.add(alias(x.s)); if (x.l) e.lines.add(x.l); });
+  const out = [...by].filter(([, e]) => e.lines.size).map(([r, e]) => mkFinding(r, [...e.lines].sort((a, b) => a - b), e.calls));
+  if (D.diff) { const ls = [...new Set(LV[opt].flat.filter(o => o.x.d && o.f.ver !== 'old' && o.x.c === 'cmp' && o.x.l).map(o => o.x.l))].sort((a, b) => a - b);
+    const sd = U.stats.d, gained = sd.fns ? sd.fns.some(f => f.check) : sd.check; if (ls.length && gained) out.push(mkFinding(NEWCHECK, ls, [])); }
+  return out.sort((a, b) => a.anchor - b.anchor);
+}
+function unitFindings(u) {       /* for the city: by name only, no lines */
+  if (u._sec) return u._sec;
+  const by = new Map();
+  u.stats.calls.forEach(s => { const r = ruleOf(s); if (r) (by.get(r) || by.set(r, new Set()).get(r)).add(alias(s)); });
+  const out = [...by].map(([r, c]) => mkFinding(r, [], c));
+  if (D.diff && u.stats.d.status === 'changed' && u.stats.d.check) out.push(mkFinding(NEWCHECK, [], []));
+  return u._sec = out;
+}
+const AUTO_SCOPE = 'This lens was made automatically from the functions this code calls. It shows where a reviewer should look first and what the build already protects. It cannot see logic, so "worth watching" is a question to answer, not a bug found.';
+const pickSec = () => D.security && D.security.unit === U.id ? D.security : {auto: true, unit: U.id, scope: AUTO_SCOPE, findings: autoFindings()};
+const secPass = f => f.stride.some(k => sOn.has(k)) && (cOn.size === 3 || f.cia.some(k => cOn.has(k)));
+const VORD = {watch: 0, design: 1, handled: 2};
+const cityAct = u => unitFindings(u).filter(secPass).sort((a, b) => VORD[a.verdict] - VORD[b.verdict]);
+const SLBL = {same: 'Same', changed: 'Changed', added: 'New', removed: 'Removed'}, SCOL = {same: null, changed: CHG, added: ADD, removed: REM};
+const pm = d => `<span style="color:${ADD}">+${d.ia}</span> <span style="color:${REM}">−${d.ir}</span>`;
+
+/* ---------- per-level derived data for the open unit ---------- */
+function level(fns) {
+  const per = {}, flat = [];
+  fns.forEach(f => f.ins.forEach((x, k) => { flat.push({f, k, x}); if (x.l) (per[x.l] = per[x.l] || []).push({f, k, x}); }));
+  return {fns, per, flat, bytes: flat.reduce((t, o) => t + o.x.n, 0)};
+}
+function autoTour() {
+  const lv = LV[opt], out = [], seen = new Set(), add = (l, t) => { if (l && !seen.has(l) && out.length < 7) { seen.add(l); out.push([l, t]); } };
+  lv.flat.filter(o => o.x.w && o.x.l).slice(0, 3).forEach(o => add(o.x.l, 'Calls ' + alias(o.x.s)));
+  Object.entries(lv.per).sort((a, b) => b[1].length - a[1].length).slice(0, 3).forEach(([l, s]) => add(+l, `Busiest line (${s.length} instr)`));
+  const loop = lv.flat.find(o => (o.x.c === 'jcc' || o.x.c === 'jmp') && o.x.t != null && o.x.t < o.x.a && o.x.l && o.f.ins.some(i => i.a === o.x.t)); if (loop) add(loop.x.l, 'A loop closes here');
+  const inl = lv.flat.find(o => o.x.f && o.x.l); if (inl) add(inl.x.l, 'Inlined code');
+  const ret = lv.flat.find(o => o.x.c === 'ret' && o.x.l); if (ret) add(ret.x.l, 'Returns');
+  return out;
+}
+const tour = () => (D.tour && D.tour[U.id]) || autoTour();
+
+/* ---------- 3D ---------- */
+let R, scene, cam, ctl, root, bars, blocks, city, cityRef = [], orbs = [], threadMesh, hlMesh, jumpGrp, callGrp, blockRef = [], ray, mouse = {x: -9, y: -9}, moved = false;
+const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+const P0 = () => dark()
+  ? {bg:0x0d1416, code:0x6d7f88, comment:0x2a3a42, pp:0xc79a45, dead:0x8a3d44, thread:0x4fb3b9, hl:0xff6b5a, ink:'#e7eef0', mut:'#93a4ab', plate:0x13232a, pad:'#2b3a41', hot:0x4fb3b9, lo:0x2c4650}
+  : {bg:0xffffff, code:0x8b9aa1, comment:0xe3e9ec, pp:0xc28f2c, dead:0xeab4b8, thread:0x0b5d63, hl:0xc8102e, ink:'#14161a', mut:'#5b666c', plate:0xf1f5f6, pad:'#dde3e6', hot:0x0b5d63, lo:0xc5d3d8};
+const P = () => { const p = P0(); if (D && D.diff) p.hl = dark() ? 0x6fb6ff : 0x1f6fd0; return p; };
+const srcLen = t => t.replace(/\s+$/, '').length, srcInd = t => t.match(/^ */)[0].length;
+const barTop = l => { const n = (LV[opt].per[l] || []).length; return U.kinds[l-1] === 'comment' ? .02 : .05 + Math.min(n, 40) * HPI; };
+const barEnd = l => Math.min(140, Math.max(srcInd(U.src[l-1]) + 1, srcLen(U.src[l-1]))) * DX;
+
+function label(text, px, color, bg) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), s = 4;
+  g.font = `600 ${px*s}px Inter, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + 16*s, h = px*s*1.6;
+  c.width = w; c.height = h; g.font = `600 ${px*s}px Inter, sans-serif`;
+  if (bg) { g.fillStyle = bg; g.globalAlpha = .82; g.beginPath(); g.roundRect ? g.roundRect(0,0,w,h,8*s) : g.rect(0,0,w,h); g.fill(); g.globalAlpha = 1; }
+  g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, 8*s, h/2);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthWrite:false}));
+  const k = px / 60; sp.scale.set(w / h * k * 1.6, k * 1.6, 1); sp.userData.s = [sp.scale.x, sp.scale.y]; labels.push(sp);
+  sp.renderOrder = 5;
+  return sp;
+}
+function curve(a, b, c, n, out) {
+  let px, py, pz;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    const x = u*u*a[0] + 2*u*t*c[0] + t*t*b[0], y = u*u*a[1] + 2*u*t*c[1] + t*t*b[1], z = u*u*a[2] + 2*u*t*c[2] + t*t*b[2];
+    if (i) out.push(px, py, pz, x, y, z);
+    px = x; py = y; pz = z;
+  }
+}
+function lines(arr, color, op) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({color, transparent: op < 1, opacity: op, depthWrite: op >= 1}));
+}
+function dispose(o) { o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); } }); }
+
+function init3d() {
+  const cv = $('cv');
+  R = new THREE.WebGLRenderer({canvas: cv, antialias: true});
+  R.setPixelRatio(Math.min(2, devicePixelRatio));
+  scene = new THREE.Scene();
+  cam = new THREE.PerspectiveCamera(45, 1, .1, 900);
+  ctl = new THREE.OrbitControls(cam, cv);
+  ctl.enableDamping = true; ctl.dampingFactor = .09; ctl.screenSpacePanning = true;
+  ctl.addEventListener('start', () => moved = true);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899a0, .85));
+  const dl = new THREE.DirectionalLight(0xffffff, .55); dl.position.set(-20, 40, 30); scene.add(dl);
+  ray = new THREE.Raycaster(); ray.camera = cam; mouse = new THREE.Vector2(-9, -9);
+  const ro = new ResizeObserver(() => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (!moved && !fly && !pinned) home(true); });
+  ro.observe(cv);
+  let down = null;
+  const at = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 2 - 1; mouse.y = -(e.clientY - r.top) / r.height * 2 + 1; };
+  cv.addEventListener('pointermove', e => { at(e); mouse.dirty = true; });
+  cv.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9; mouse.dirty = true; });
+  cv.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+  cv.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    at(e); const h = pick();
+    if (h && h.unit != null) return openUnit(h.unit);
+    if (mode === 'city') return;
+    pinned = h; select(h, true);
+  });
+  $('load').remove();
+  build(); home(true);
+  const loop = () => {
+    requestAnimationFrame(loop);
+    if (fly) stepFly();
+    ctl.update();
+    for (const s of labels) { const f = Math.min(1, cam.position.distanceTo(s.position) / LABEL_D); s.scale.set(s.userData.s[0] * f, s.userData.s[1] * f, 1); }
+    if (mouse.dirty) { mouse.dirty = false; const h = pick(); cv.style.cursor = h ? 'pointer' : '';
+      if (mode === 'city') { if (!same(h, hover)) { hover = h; cityHover(h); } }
+      else if (!pinned && !(h && h.unit != null) && !same(h, hover)) { hover = h; select(h); } }
+    R.render(scene, cam);
+  };
+  loop();
+}
+const same = (a, b) => (!a && !b) || (a && b && a.line === b.line && a.ins === b.ins && a.fid === b.fid && a.unit === b.unit);
+function pick() {
+  ray.setFromCamera(mouse, cam);
+  if (mode === 'city') { const hit = ray.intersectObject(city, false)[0]; return hit && hit.instanceId != null ? {unit: cityRef[hit.instanceId]} : null; }
+  const hit = ray.intersectObjects(secLive() ? [...pins, ...orbs, bars, blocks] : [...orbs, bars, blocks], false)[0];
+  if (!hit) return null;
+  if (hit.object.userData.fid) { const f = SEC.findings.find(g => g.id === hit.object.userData.fid); return {line: f.anchor, fid: f.id}; }
+  if (hit.object.userData.unit != null) return {unit: hit.object.userData.unit};
+  if (hit.instanceId == null) return null;
+  if (hit.object === bars) { const l = hit.instanceId + 1; return U.kinds[l-1] === 'blank' ? null : {line: l}; }
+  const b = blockRef[hit.instanceId]; return {line: b.x.l || null, ins: b};
+}
+
+function build() {
+  if (!scene) return;
+  if (root) { scene.remove(root); dispose(root); }
+  root = new THREE.Group(); scene.add(root); labels = []; orbs = []; pins = []; secGrp = null; hlMesh = null;
+  scene.background = new THREE.Color(P().bg);
+  mode === 'city' ? buildCity() : buildUnit();
+}
+
+/* ---------- city: one building per function ---------- */
+let cityGeo = {};
+function buildCity() {
+  const p = P(), us = D.units, n = us.length, cols = Math.ceil(Math.sqrt(n * 1.6)), cell = 3.4, lv0 = D.levels[0].id;
+  const order = us.map((u, i) => i).sort((a, b) => us[a].stats.addr - us[b].stats.addr);
+  const maxI = Math.max(...us.map(u => u.stats[lv0])), hs = (n < 40 ? 12 : 26) / Math.max(40, maxI);
+
+  const box = new THREE.BoxGeometry(1, 1, 1), M = new THREE.Matrix4(), col = new THREE.Color();
+  city = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), n); cityRef = []; cityGeo = {cols, cell, rows: Math.ceil(n / cols), pos: {}, top: 0};
+  order.forEach((ui, k) => {
+    const u = us[ui], st = u.stats, w = Math.min(2.9, .7 + Math.sqrt(st.lines) * .15), h = Math.max(.15, st[lv0] * hs);
+    const x = (k % cols) * cell, z = Math.floor(k / cols) * cell;
+    M.makeScale(w, h, w); M.setPosition(x, h / 2, z); city.setMatrixAt(k, M);
+    const ca = secOn ? cityAct(u) : null;
+    if (ca) { if (ca.length) col.set(STRIDE[lead(ca[0])][2]); else col.set(p.lo).lerp(new THREE.Color(p.bg), .55); }
+    else if (D.diff) col.set(SCOL[st.d.status] || p.lo);
+    else if (st.watch.length) col.set(WATCH); else col.set(p.lo).lerp(new THREE.Color(p.hot), Math.min(1, Math.log2(1 + st[lv0]) / Math.log2(1 + maxI)));
+    city.setColorAt(k, col); cityRef.push(ui); cityGeo.pos[ui] = [x, h, z, k]; cityGeo.top = Math.max(cityGeo.top, h);
+  });
+  city.userData.base = Float32Array.from(city.instanceColor.array); root.add(city);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(cols * cell + 4, cityGeo.rows * cell + 4), new THREE.MeshBasicMaterial({color: p.plate}));
+  g.rotation.x = -Math.PI / 2; g.position.set((cols - 1) * cell / 2, -.01, (cityGeo.rows - 1) * cell / 2); root.add(g);
+  (D.diff ? [...us.keys()].filter(i => us[i].stats.d.status !== 'same').slice(0, 14) : [...us.keys()].sort((a, b) => us[b].stats[lv0] - us[a].stats[lv0]).slice(0, 8)).forEach(ui => {
+    const [x, h, z] = cityGeo.pos[ui], lb = label(us[ui].name, 34, p.ink, dark() ? '#0d1416' : '#ffffff'); lb.position.set(x, h + .8, z); root.add(lb); });
+  renderPanel();
+}
+function cityHover(h) {
+  if (!city) return;
+  city.instanceColor.array.set(city.userData.base);
+  if (h) city.setColorAt(cityGeo.pos[h.unit][3], new THREE.Color(P().hl));
+  city.instanceColor.needsUpdate = true;
+  const el = $('hov'); if (!el) return;
+  if (!h) { el.innerHTML = '<p class="note" style="margin:0">Hover a building, or pick from the list. Tap to open.</p>'; return; }
+  const u = D.units[h.unit], st = u.stats;
+  el.innerHTML = `<b>${esc(u.name)}</b>${D.diff ? ` · ${SLBL[st.d.status]}${st.d.status === 'changed' ? ' ' + pm(st.d) : ''}` : ''}<br><span class="note">${st[D.levels[0].id]} instructions · ${st.lines} lines · ${st.bytes} bytes${st.watch.length ? ' · calls ' + st.watch.map(s => esc(alias(s))).join(', ') : ''}</span>${secOn && cityAct(u).length ? `<div style="margin-top:6px">${cityAct(u).map(f => `<span class="ltr" style="background:${STRIDE[lead(f)][2]};color:${STRIDE[lead(f)][3]};margin-right:6px">${lead(f)}</span>${esc(f.title)} <span class="vd vd-${f.verdict}">${VERD[f.verdict]}</span><br>`).join('')}</div>` : ''}`;
+}
+
+/* ---------- unit: source strip + instruction towers ---------- */
+function buildUnit() {
+  const p = P(), lv = LV[opt];
+  const box = new THREE.BoxGeometry(1, 1, 1), M = new THREE.Matrix4(), col = new THREE.Color();
+  const N = U.src.length, plateW = TX + 2.2;
+  U.funcs.forEach(f => {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(plateW, (f.end - f.start + 1) * DZ), new THREE.MeshBasicMaterial({color: p.plate}));
+    pl.rotation.x = -Math.PI / 2; pl.position.set(plateW / 2 - .4, -.004, ((f.start + f.end) / 2) * DZ); root.add(pl);
+    const lb = label(f.name + '()', 30, p.ink); lb.center.set(1, .5); lb.position.set(-.4, .45, f.start * DZ); root.add(lb);
+  });
+  const ln = label('line 1', 28, p.mut); ln.center.set(1, .5); ln.position.set(-.4, .2, DZ - .5); root.add(ln);
+  const ln2 = label('line ' + N, 28, p.mut); ln2.center.set(1, .5); ln2.position.set(-.4, .2, N * DZ); root.add(ln2);
+  bars = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), N);
+  const maxN = Math.max(1, ...Object.values(lv.per).map(a => a.length));
+  for (let i = 1; i <= N; i++) {
+    const k = U.kinds[i-1], t = U.src[i-1];
+    if (k === 'blank') { M.makeScale(1e-4, 1e-4, 1e-4); bars.setMatrixAt(i-1, M); bars.setColorAt(i-1, col.set(p.bg)); continue; }
+    const x0 = Math.min(srcInd(t), 120) * DX, x1 = Math.max(barEnd(i), x0 + .05), h = barTop(i), n = (lv.per[i] || []).length;
+    M.makeScale(x1 - x0, h, DZ * .78); M.setPosition((x0 + x1) / 2, h / 2, i * DZ); bars.setMatrixAt(i-1, M);
+    if (k === 'code' && n) col.set(p.code).lerp(new THREE.Color(p.hot), .35 + .65 * Math.min(1, n / Math.max(6, maxN * .6)));
+    else col.set(p[k] != null ? p[k] : p.code);
+    const mk = U.marks && U.marks[i-1];
+    if (mk) col.set(mk === '+' ? ADD : REM); else if (chgOn()) col.lerp(new THREE.Color(p.bg), .6);
+    bars.setColorAt(i-1, col);
+  }
+  bars.userData.base = Float32Array.from(bars.instanceColor.array); root.add(bars);
+  /* towers (a very tall function wraps into several stacks) */
+  blockRef = [];
+  blocks = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), Math.max(1, lv.flat.length));
+  const pos = {}, used = []; let idx = 0, extra = 0;
+  lv.fns.forEach(f => {
+    const sf = U.funcs.find(g => g.name === (f.of || f.name)) || U.funcs.find(g => g.name === f.name.split('.')[0]);
+    let z = sf ? ((sf.start + sf.end) / 2) * DZ : (N + 12 + (extra++) * 12) * DZ;
+    const stacks = Math.ceil(f.ins.length / WRAP), span = stacks * (TD + .35);
+    while (used.some(([a, b]) => z < b + .2 && z + span > a - .2)) z += .4;
+    used.push([z, z + span]);
+    pos[f.name] = {z}; if (f.of && (f.ver === 'new' || !pos[f.of])) pos[f.of] = {z};
+    f.ins.forEach((x, k) => {
+      const w = Math.min(15, Math.max(1, x.n)) * .07, y = (k % WRAP) * BH + BH / 2, bz = z + Math.floor(k / WRAP) * (TD + .35);
+      M.makeScale(w, BH * .82, TD); M.setPosition(TX + w / 2, y, bz); blocks.setMatrixAt(idx, M);
+      col.set(x.c === 'pad' ? p.pad : x.w ? WATCH : CLS[x.c][1]);
+      if (chgOn()) { if (x.d) col.set(f.ver === 'old' ? REM : ADD); else col.lerp(new THREE.Color(p.bg), .72); }
+      blocks.setColorAt(idx, col);
+      blockRef.push({f, k, x, y, z: bz, i: idx}); idx++;
+    });
+    const top = Math.min(f.ins.length, WRAP) * BH;
+    const lb = label(f.ver ? `${U.funcs.length > 1 ? f.of + ' ' : ''}${f.ver}  ·  ${f.ins.length} instr` : `${f.name}  ·  ${f.ins.length} instr  ·  ${f.ins.reduce((s, x) => s + x.n, 0)} bytes`, f.ver ? 30 : 34, f.ver === 'old' ? REM : f.ver === 'new' ? ADD : p.ink, dark() ? '#0d1416' : '#ffffff');
+    lb.position.set(TX + .4, top + .55 + (f.ver ? (f.ver === 'old' ? .95 : 0) : f.ins.length < 30 ? (lv.fns.indexOf(f) % 2) * 1.1 : 0), z + span / 2 - (TD + .35) / 2); root.add(lb);
+  });
+  blocks.userData.base = Float32Array.from(blocks.instanceColor.array); root.add(blocks);
+  const at = {}; blockRef.forEach(b => at[b.x.a] = b);
+  const th = [];
+  const thA = [], thR = [];
+  blockRef.forEach(b => { if (!b.x.l) return; (chgOn() ? (b.x.d ? (b.f.ver === 'old' ? thR : thA) : []) : th).push(barEnd(b.x.l), barTop(b.x.l), b.x.l * DZ, TX, b.y, b.z); });
+  threadMesh = new THREE.Group(); threadMesh.add(lines(th, p.thread, dark() ? .16 : .13), lines(thR, new THREE.Color(REM).getHex(), .5), lines(thA, new THREE.Color(ADD).getHex(), .5)); root.add(threadMesh);
+  const jc = [], jm = [], jx = [], xr = TX + 1.15;
+  blockRef.forEach(b => {
+    const x = b.x; if (!(x.c === 'jcc' || x.c === 'jmp') || x.t == null) return;
+    const tgt = at[x.t];
+    if (tgt && tgt.f === b.f) { const d = Math.abs(tgt.y - b.y) + Math.abs(tgt.z - b.z); curve([xr, b.y, b.z], [xr, tgt.y, tgt.z], [xr + .3 + Math.min(9, d * .35), (b.y + tgt.y) / 2, (b.z + tgt.z) / 2], 18, x.c === 'jcc' ? jc : jm); }
+    else if (tgt) curve([xr, b.y, b.z], [TX + .5, tgt.y, tgt.z], [xr + 2, b.y + 3, (b.z + tgt.z) / 2], 30, jx);
+  });
+  jumpGrp = new THREE.Group(); jumpGrp.add(lines(jc, 0xe3263f, .85), lines(jm, 0x8e1530, .9), lines(jx, 0x8e1530, 1)); root.add(jumpGrp);
+  /* calls: balls for whatever this code calls; a teal ball is another function you can open */
+  callGrp = new THREE.Group();
+  const unitIx = {}; D.units.forEach((u, i) => unitIx[u.id] = i);
+  const here = new Set(lv.fns.flatMap(f => [f.name, f.of]));
+  const outs = blockRef.filter(b => (b.x.c === 'call' || ((b.x.c === 'jmp' || b.x.c === 'jcc') && !at[b.x.t])) && b.x.s && !here.has(b.x.s));
+  const ext = [...new Set(outs.map(b => b.x.s))].sort();
+  const topH = Math.min(WRAP, Math.max(1, ...lv.fns.map(f => f.ins.length))) * BH, zspan = Math.max(N * DZ, ext.length * 1.7), z0 = N * DZ / 2 - zspan / 2, orb = {};
+  const oy = Math.max(3.2, Math.min(7, topH + 2.4)), ox = TX + Math.max(4.5, Math.min(8, topH + 3));
+  ext.forEach((s, j) => {
+    const z = z0 + (j + .5) / ext.length * zspan, y = oy + (j % 3) * 1.1, x = ox, open = unitIx[s] != null && D.units[unitIx[s]] !== U;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(open ? .36 : .28, 20, 14), new THREE.MeshLambertMaterial({color: open ? 0x13898f : 0x2f7fc1}));
+    m.position.set(x, y, z); callGrp.add(m); orb[s] = [x, y, z];
+    if (open) { m.userData.unit = unitIx[s]; orbs.push(m); }
+    const lb = label(alias(s) + '()', 30, p.ink); lb.center.set(0, .5); lb.position.set(x + .5, y, z); callGrp.add(lb);
+    if (open) { lb.userData.unit = unitIx[s]; orbs.push(lb); }
+  });
+  const ca = [];
+  blockRef.forEach(b => {
+    if (!b.x.s || !(b.x.c === 'call' || outs.includes(b))) return;
+    const s = [TX + 1.1, b.y, b.z];
+    if (orb[b.x.s]) { const o = orb[b.x.s]; curve(s, o, [(s[0] + o[0]) / 2, Math.max(s[1], o[1]) + 2.5, (s[2] + o[2]) / 2], 24, ca); }
+    else if (pos[b.x.s]) { const P2 = pos[b.x.s]; curve(s, [TX + .5, 0, P2.z], [TX + 3, b.y + 4, (b.z + P2.z) / 2], 30, ca); }
+  });
+  callGrp.add(lines(ca, 0x2f7fc1, .55)); root.add(callGrp);
+  if (secLive()) lens(p, lv);
+  syncVis();
+  select(pinned || hover, !!pinned);
+}
+
+/* ---------- security lens ---------- */
+function lens(p, lv) {
+  const bg = new THREE.Color(p.bg), c = new THREE.Color(), act = secAct(), byLine = {};
+  act.forEach(f => f.lines.forEach(l => { if (!byLine[l]) byLine[l] = f; }));
+  const tint = (m, get) => { const a = m.instanceColor.array, n = a.length / 3;
+    for (let i = 0; i < n; i++) { const f = get(i);
+      if (f) { c.set(STRIDE[lead(f)][2]); a[i*3] = c.r; a[i*3+1] = c.g; a[i*3+2] = c.b; }
+      else { a[i*3] = a[i*3] * .3 + bg.r * .7; a[i*3+1] = a[i*3+1] * .3 + bg.g * .7; a[i*3+2] = a[i*3+2] * .3 + bg.b * .7; } }
+    m.instanceColor.needsUpdate = true; m.userData.base = Float32Array.from(a); };
+  tint(bars, i => byLine[i + 1]);
+  tint(blocks, i => blockRef[i] && byLine[blockRef[i].x.l]);
+  secGrp = new THREE.Group();
+  const th = {}, stems = {};
+  blockRef.forEach(b => { const f = byLine[b.x.l]; if (f) (th[lead(f)] = th[lead(f)] || []).push(barEnd(b.x.l), barTop(b.x.l), b.x.l * DZ, TX, b.y, b.z); });
+  let last = -99, lift = 0;
+  [...act].sort((a, b) => a.anchor - b.anchor).forEach(f => {
+    lift = f.anchor - last < 14 ? (lift + 1) % 3 : 0; last = f.anchor;
+    const k = lead(f), [, , col, fg] = STRIDE[k], x = barEnd(f.anchor) + .15, y0 = barTop(f.anchor), y = y0 + 1.6 + lift * 1.5, z = f.anchor * DZ;
+    (stems[k] = stems[k] || []).push(x, y0, z, x, y - .25, z);
+    const sp = label(`${k}  ${f.short || f.id}`, 40, fg, col); sp.center.set(0, .5); sp.position.set(x - .1, y, z);
+    sp.userData.fid = f.id; secGrp.add(sp); pins.push(sp);
+  });
+  Object.entries(th).forEach(([k, a]) => secGrp.add(lines(a, new THREE.Color(STRIDE[k][2]).getHex(), .45)));
+  Object.entries(stems).forEach(([k, a]) => secGrp.add(lines(a, new THREE.Color(STRIDE[k][2]).getHex(), 1)));
+  root.add(secGrp);
+}
+function syncVis() {
+  if (!root || mode !== 'unit' || !threadMesh) return;
+  const s = secLive();
+  threadMesh.visible = !s && $('tThreads').checked;
+  jumpGrp.visible = !s && $('tJumps').checked;
+  callGrp.visible = $('tCalls').checked;
+  callGrp.children.forEach(o => { if (o.material) { o.material.transparent = true; o.material.opacity = s ? (o.isLineSegments ? .15 : .35) : (o.isLineSegments ? .55 : 1); } });
+}
+function card(f) {
+  return `<div class="card"><div class="tags">${f.stride.map(k => `<span class="ltr" style="background:${STRIDE[k][2]};color:${STRIDE[k][3]}" title="${STRIDE[k][0]}">${k}</span>`).join('')}
+  ${f.cia.map(k => `<span class="cia" title="${CIAN[k][0]}">${k}</span>`).join('')}<span class="vd vd-${f.verdict}">${VERD[f.verdict]}</span></div>
+  <h4>${esc(f.title)}</h4><p><b>What could go wrong.</b> ${esc(f.risk)}</p><p><b>What the code does.</b> ${esc(f.control)}</p><p><b>Advice.</b> ${esc(f.fix)}</p>
+  ${f.calls && f.calls.length ? `<p><b>Here:</b> ${f.calls.map(c => `<code>${esc(c)}</code>`).join(', ')}</p>` : ''}
+  <p class="note" style="margin:8px 0 0">${esc(STRIDE[lead(f)][0])} · lines ${f.lines.map(l => `<button class="lk" data-l="${l}">${l}</button>`).join(', ')}${f.auto ? ' · found automatically' : ''}</p></div>`;
+}
+function chips() {
+  const row = (grp, keys, on, style, name) => `<div class="tgrow"><span class="tgl">${name}</span>${keys.map(k => `<button class="tg" data-${grp}="${k}" aria-pressed="${on.has(k)}" title="${esc(grp === 'sf' ? STRIDE[k][0] : CIAN[k][0])}" style="${on.has(k) ? style(k) : ''}">${k}<span> ${esc(grp === 'sf' ? STRIDE[k][0] : CIAN[k][0])}</span></button>`).join('')}<button class="lk" data-all="${grp}">all</button><button class="lk" data-none="${grp}">none</button></div>`;
+  return row('sf', [...'STRIDE'], sOn, k => `background:${STRIDE[k][2]};color:${STRIDE[k][3]};border-color:${STRIDE[k][2]}`, 'Threats')
+    + row('cf', [...'CIA'], cOn, () => 'background:var(--ink);color:var(--bg);border-color:var(--ink)', 'At stake');
+}
+function secIdle() {
+  const order = {watch: 0, design: 1, handled: 2}, act = secAct();
+  return `<h3>Security lens</h3><p class="sub">Flags mark the threats this code has to deal with. Tap a flag or coloured line for the story. Switch threats and C / I / A on and off below: tap <b>none</b>, then one letter, to see it on its own.</p>${SEC.auto ? `<p class="note">${SEC.findings.length ? 'Made automatically from what this code calls: a list of places to look, not a verdict.' : 'Nothing to flag here: this code makes no calls the lens recognises (no copies, input, output, memory or system calls).'}</p>` : ''}${chips()}
+  <p class="note">${act.length} of ${SEC.findings.length} findings showing</p>
+  ${act.length ? [...act].sort((a, b) => order[a.verdict] - order[b.verdict] || a.anchor - b.anchor).map(f => { const k = lead(f); return `<button class="frow" data-fid="${f.id}"><span class="ltr" style="background:${STRIDE[k][2]};color:${STRIDE[k][3]}">${k}</span><span class="t">${esc(f.title)}</span><span class="vd vd-${f.verdict}">${VERD[f.verdict]}</span></button>`; }).join('')
+    : '<p class="note">Nothing matches. Switch a threat or a letter of C / I / A back on.</p>'}`;
+}
+function secToggle(b) {
+  const d = b.dataset, set = (d.sf || d.all === 'sf' || d.none === 'sf') ? sOn : cOn, all = set === sOn ? 'STRIDE' : 'CIA';
+  if (d.sf || d.cf) { const k = d.sf || d.cf; set.has(k) ? set.delete(k) : set.add(k); }
+  else if (d.all) all.split('').forEach(k => set.add(k));
+  else set.clear();
+  pinned = null; build(); if (!scene) { select(null); renderPanel(); } renderSec();
+  store('secf', JSON.stringify({s: [...sOn].join(''), c: [...cOn].join('')}));
+}
+function bindSec(el) {
+  el.querySelectorAll('[data-sf],[data-cf],[data-all],[data-none]').forEach(b => b.onclick = () => secToggle(b));
+  el.querySelectorAll('[data-fid]').forEach(b => b.onclick = () => goFinding(b.dataset.fid));
+  el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => goLine(+b.dataset.l));
+}
+function goFinding(id) { const f = SEC.findings.find(g => g.id === id); if (f) goLine(f.anchor, id); }
+function setSec(on) {
+  secOn = on; pinned = null; syncChrome(); build(); if (!scene) { select(null); renderPanel(); } renderSec(); store('sec', on ? '1' : '');
+}
+function renderSec() {
+  if (!SEC) return;
+  $('secScope').textContent = SEC.scope;
+  const F = SEC.findings, act = new Set(secAct());
+  $('secStrip').innerHTML = Object.entries(STRIDE).map(([k, [n, d, col]]) => { const fs = F.filter(f => f.stride.includes(k)), w = fs.filter(f => f.verdict === 'watch').length;
+    return `<button data-sf="${k}" aria-pressed="${sOn.has(k)}" title="${sOn.has(k) ? 'Hide' : 'Show'} ${esc(n)}"><b style="color:${col}">${k}</b>${esc(n)}<small>${esc(d)}</small><small>${fs.length} finding${fs.length === 1 ? '' : 's'}${w ? ` · ${w} worth watching` : ''}</small></button>`; }).join('');
+  $('secCia').innerHTML = Object.entries(CIAN).map(([k, [n, d]]) => `<div class="${cOn.has(k) ? '' : 'off'}"><h3><button class="ciat" data-cf="${k}" aria-pressed="${cOn.has(k)}"><span class="dot"></span>${n}</button></h3><p>${d}</p><ul>${F.filter(f => f.cia.includes(k)).map(f => `<li class="${act.has(f) ? '' : 'off'}"><button class="lk" data-fid="${f.id}">${esc(f.title)}</button> <span class="vd vd-${f.verdict}">${VERD[f.verdict]}</span></li>`).join('')}</ul></div>`).join('')
+    + `<p class="note" style="grid-column:1/-1;margin:0">Tap a tile or heading to switch it off and on. Repudiation doesn't map to C, I or A (it's about accountability), so it hides whenever C, I or A is switched off.</p>`;
+  $('secTab').innerHTML = `<thead><tr><th>Threat</th><th>Finding</th><th>Where</th><th>CIA</th><th>Verdict</th></tr></thead><tbody>${F.map(f => `<tr class="${act.has(f) ? '' : 'off'}"><td>${f.stride.map(k => `<span class="ltr" style="background:${STRIDE[k][2]};color:${STRIDE[k][3]}">${k}</span>`).join(' ')}</td><td><button class="lk" data-fid="${f.id}">${esc(f.title)}</button></td><td>${f.lines.slice(0, 4).map(l => `<button class="lk" data-l="${l}">${l}</button>`).join(', ')}${f.lines.length > 4 ? '…' : ''}</td><td>${f.cia.join(' ') || '—'}</td><td><span class="vd vd-${f.verdict}">${VERD[f.verdict]}</span></td></tr>`).join('')}</tbody>`;
+  const hd = [...$('secTab').rows[0].cells].map(c => c.textContent); [...$('secTab').tBodies[0].rows].forEach(r => [...r.cells].forEach((c, i) => c.dataset.h = hd[i]));
+  const band = $('secBand');
+  band.querySelectorAll('[data-sf],[data-cf]').forEach(b => b.onclick = () => secToggle(b));
+  band.querySelectorAll('[data-fid],[data-l]').forEach(b => b.onclick = () => { b.dataset.fid ? goFinding(b.dataset.fid) : goLine(+b.dataset.l); toFig(); });
+}
+const toFig = () => $('fig').scrollIntoView({behavior: RM ? 'auto' : 'smooth', block: 'center'});
+
+/* ---------- highlight + inspector ---------- */
+function paint(line, insSel) {
+  if (!bars || mode !== 'unit') return;
+  const p = P(), hl = new THREE.Color(p.hl), lv = LV[opt];
+  const bg = new THREE.Color(p.bg), dim = !!(line || insSel);
+  [bars, blocks].forEach(m => { const a = m.instanceColor.array, b = m.userData.base;
+    if (!dim) a.set(b); else for (let i = 0; i < a.length; i += 3) { a[i] = b[i] * .28 + bg.r * .72; a[i+1] = b[i+1] * .28 + bg.g * .72; a[i+2] = b[i+2] * .28 + bg.b * .72; } });
+  if (threadMesh) threadMesh.children.forEach((m, i) => m.material.opacity = dim ? .05 : i ? .5 : (dark() ? .16 : .13));
+  if (hlMesh) { root.remove(hlMesh); dispose(hlMesh); hlMesh = null; }
+  const set = line ? (lv.per[line] || []) : [], th = [], byKey = new Map(blockRef.map(b => [b.f.name + ':' + b.k, b]));
+  if (line) bars.setColorAt(line - 1, hl);
+  set.forEach(o => { const b = byKey.get(o.f.name + ':' + o.k); if (!b) return; blocks.setColorAt(b.i, hl); th.push(barEnd(line), barTop(line), line * DZ, TX, b.y, b.z); });
+  if (insSel && !line) blocks.setColorAt(insSel.i, hl);
+  bars.instanceColor.needsUpdate = blocks.instanceColor.needsUpdate = true;
+  if (th.length) { hlMesh = lines(th, p.hl, 1); root.add(hlMesh); }
+}
+function select(h, pin) {
+  if (mode === 'city') return;
+  paint(h && h.line, h && h.ins);
+  const el = $('insp'), lv = LV[opt], sl = secOn && SEC;
+  if (!h) { el.innerHTML = sl ? secIdle() : idle(); sl ? bindSec(el) : bindTour(el); return; }
+  if (!h.line) { const x = h.ins.x; el.innerHTML = `<h3>${esc(h.ins.f.name)} + 0x${(x.a - h.ins.f.addr).toString(16)}</h3><p class="sub">This instruction isn't tied to any line: it is ${x.c === 'pad' ? 'padding, added so the next function starts on an aligned address' : 'glue the compiler added'}.</p>${asmTable([{x, f: h.ins.f}])}${pin ? '<p class="note">Pinned. Tap empty space to unpin.</p>' : ''}`; return; }
+  const L = h.line, k = U.kinds[L-1], f = fnOf(L), set = lv.per[L] || [], near = set.filter(o => o.x.g).length;
+  const ctx = [];
+  for (let i = Math.max(1, L - 3); i <= Math.min(U.src.length, L + 3); i++) { const mk = (U.marks && U.marks[i-1]) || ''; ctx.push(`<div class="${i === L ? 'cur' : ''}" style="${mk ? `box-shadow:inset 3px 0 ${mk === '+' ? ADD : REM};background:${mk === '+' ? ADD : REM}22` : ''}"><span class="n">${mk || ' '}${i}</span>${esc(U.src[i-1])}</div>`); }
+  let why = '';
+  if (!set.length) why = k === 'comment' ? 'A comment. The compiler throws it away before it sees anything.'
+    : k === 'pp' ? 'A preprocessor directive. It decides what the compiler gets to see, and emits nothing itself.'
+    : k === 'dead' ? 'Switched off by an #if in this build configuration, so it never reached the compiler.'
+    : D.kind === 'binary' ? 'No instruction is tied to this line. Declarations, braces and labels have no code of their own.'
+    : `Real code, but no instruction is tagged with this line at ${esc(lvLabel(opt))}. Declarations and braces emit nothing; otherwise its work was folded into a neighbouring line or computed at compile time.`;
+  const mkL = (U.marks && U.marks[L-1]) || '', dset = set.filter(o => o.x.d);
+  const dnote = !D.diff ? '' : ` · ${mkL === '+' ? 'line added in the new version' : mkL === '-' ? 'line removed from the old version' : 'line in both versions'}${set.length ? (dset.length ? `, ${dset.length} of its instructions differ` : ', same machine code in both') : ''}`;
+  const others = D.levels.filter(l => l.id !== opt).map(l => `${(LV[l.id].per[L] || []).length} at ${esc(l.label)}`).join(' · ');
+  const fs = sl ? (h.fid ? SEC.findings.filter(g => g.id === h.fid) : secAt(L)) : [];
+  el.innerHTML = `${fs.map(card).join('')}<h3>Line ${L}${f && U.funcs.length > 1 ? ' · ' + esc(f.name) + '()' : ''}</h3><p class="sub">${KIND[k]}${set.length ? ` → <b>${set.length}</b> instruction${set.length > 1 ? 's' : ''}${D.levels.length > 1 ? ' at ' + esc(lvLabel(opt)) : ''}` : ''}${others ? ' · ' + others : ''}${near ? ` · ${near} of them nearby, not directly tagged` : ''}${dnote}</p>
+  <div class="ctx mono">${ctx.join('')}</div>${set.length ? asmTable(set) : `<p class="note">${why}</p>`}
+  ${pin ? '<p class="note">Pinned. Tap empty space to unpin.</p>' : ''}`;
+  if (fs.length) bindSec(el);
+  el.querySelectorAll('[data-u]').forEach(b => b.onclick = () => openUnit(+b.dataset.u));
+}
+function asmTable(set) {
+  const ix = {}; D.units.forEach((u, i) => ix[u.id] = i);
+  return `<table class="asm"><tbody>${set.map(({x, f}) => `<tr style="${x.g ? 'opacity:.62;' : ''}${x.d ? `background:${f.ver === 'old' ? REM : ADD}22` : ''}"><td>${f.ver ? `<b style="color:${x.d ? (f.ver === 'old' ? REM : ADD) : 'inherit'}">${x.d ? (f.ver === 'old' ? '−' : '+') : ' '}${f.ver}</b> ` : ''}+${(x.a - f.addr).toString(16)}</td><td><span class="sw" style="background:${x.c === 'pad' ? P().pad : x.w ? WATCH : CLS[x.c][1]}"></span>${esc(x.m)} ${esc(x.o.replace(/^[0-9a-f]+ <([^>]+)>$/, '<$1>'))}${x.s ? ' → ' + (ix[x.s] != null && D.units[ix[x.s]] !== U ? `<button class="lk" data-u="${ix[x.s]}">${esc(alias(x.s))}</button>` : esc(alias(x.s))) : ''}${x.r ? ' <span style="opacity:.7">[' + esc(x.r) + ']</span>' : ''}${x.f ? ' <span style="opacity:.7">(inlined from ' + esc(x.f) + ')</span>' : ''}${x.g ? ' <span style="opacity:.8">(nearby)</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
+}
+function idle() {
+  const t = tour(), st = U.stats;
+  let dsum = '';
+  if (D.diff) { const fl = LV[opt].flat, a = fl.filter(o => o.x.d && o.f.ver !== 'old').length, r = fl.filter(o => o.x.d && o.f.ver === 'old').length, la = U.marks.filter(m => m === '+').length, lr = U.marks.filter(m => m === '-').length, sd = st.d;
+    dsum = `<div class="card"><b>${sd.status === 'same' ? 'No change in the machine code' : sd.status === 'added' ? 'New in this version' : sd.status === 'removed' ? 'Removed in the new version' : 'What changed here'}</b>
+    <p>Instructions: <b style="color:${ADD}">+${a}</b> only in the new build, <b style="color:${REM}">−${r}</b> only in the old. Lines: <b style="color:${ADD}">+${la}</b> / <b style="color:${REM}">−${lr}</b>.</p>
+    ${sd.check ? '<p>It <b>gained a compare-and-branch</b>: a new check. That is the usual shape of a security fix.</p>' : ''}${sd.uncheck ? '<p>It <b>lost a compare-and-branch</b>: a check went away.</p>' : ''}
+    ${sd.calls_add && sd.calls_add.length ? `<p>Now calls: ${sd.calls_add.map(s => `<code>${esc(alias(s))}</code>`).join(', ')}.</p>` : ''}${sd.calls_rem && sd.calls_rem.length ? `<p>No longer calls: ${sd.calls_rem.map(s => `<code>${esc(alias(s))}</code>`).join(', ')}.</p>` : ''}
+    ${sd.was ? `<p class="note">Paired with <code>${esc(sd.was)}</code> in the old file (${sd.how === 'similar' ? 'by similarity' : sd.how}).</p>` : ''}
+    <p class="note">Green = only in the new version. Red = only in the old. Untick <b>Changes only</b> to see everything in its normal colours.</p></div>`; }
+  return `${dsum}<h3>${multi() ? esc(U.name) : 'Point at anything'}</h3><p class="sub">${multi() ? `${st[opt]} instructions · ${st.lines} lines · ${st.bytes} bytes. ` : ''}Hover a bar on the ground to see that line and the instructions it became. Hover a block in a tower to go the other way. Tap to pin.</p>
+  ${t.length ? `<p class="note" style="color:var(--ink)">Things worth a look:</p><div class="tour">${t.map(([l, s]) => `<button data-l="${l}">${esc(s)} · ${l}</button>`).join('')}</div>` : ''}
+  ${D.levels.length > 1 ? `<p class="note">Flip between <b>${D.levels.map(l => esc(l.label)).join('</b> and <b>')}</b> and watch the threads: unoptimised they run in neat order, optimised they cross, because the optimiser interleaves lines to keep the CPU busy.</p>` : ''}
+  ${D.kind === 'binary' ? `<p class="note">Faded rows marked <b>nearby</b> are instructions Ghidra didn't tie to a line itself; they're attached to the closest line that is. Teal balls are other functions: tap one to open it.</p>` : ''}`;
+}
+function bindTour(el) { el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => goLine(+b.dataset.l)); }
+
+/* city side panel: search + list */
+let q = ''; const RANK = {changed: 0, added: 1, removed: 2, same: 3};
+function renderPanel() {
+  if (mode !== 'city') return;
+  const el = $('insp'), lv0 = D.levels[0].id;
+  el.innerHTML = `<h3>${D.units.length} functions</h3><p class="sub">${D.diff ? `<b style="color:${CHG}">■</b> ${D.diff.changed} changed · <b style="color:${ADD}">■</b> ${D.diff.added} new · <b style="color:${REM}">■</b> ${D.diff.removed} removed · ${D.diff.same} the same (grey). Changed ones are listed first. Tap one to see exactly what differs.` : 'Each building is one function: taller means more instructions, wider means more lines. Orange ones call something worth a second look.'}</p>
+  ${secOn ? `<p class="note" style="color:var(--ink)"><b>Security lens.</b> Each building takes the colour of its most pressing threat, worked out from what the function calls. Open one to see the lines. Switch threats on and off:</p>${chips()}` : ''}
+  <div class="card" id="hov" style="min-height:64px"></div>
+  <input id="q" type="search" placeholder="Find a function or a call, e.g. memcpy" aria-label="Find a function" value="${esc(q)}" style="width:100%;font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);margin-bottom:10px">
+  <div id="ulist"></div>`;
+  const list = () => {
+    const s = q.trim().toLowerCase();
+    const rows = D.units.map((u, i) => [u, i]).filter(([u]) => !s || u.name.toLowerCase().includes(s) || u.stats.calls.some(c => c.toLowerCase().includes(s))).sort((a, b) => secOn ? (cityAct(b[0]).filter(f => f.verdict === 'watch').length - cityAct(a[0]).filter(f => f.verdict === 'watch').length) || (cityAct(b[0]).length - cityAct(a[0]).length) || (b[0].stats[lv0] - a[0].stats[lv0]) : D.diff ? (RANK[a[0].stats.d.status] - RANK[b[0].stats.d.status]) || (b[0].stats.d.ia + b[0].stats.d.ir) - (a[0].stats.d.ia + a[0].stats.d.ir) : b[0].stats[lv0] - a[0].stats[lv0]);
+    $('ulist').innerHTML = rows.length ? rows.slice(0, 150).map(([u, i]) => `<button class="frow" data-u="${i}"><span class="t"><b class="mono">${esc(u.name)}</b><br><span class="note">${u.stats[lv0]} instr · ${u.stats.lines} lines${secOn ? (cityAct(u).length ? ' · ' + cityAct(u).map(f => esc(f.short)).join(', ') : '') : u.stats.watch.length ? ' · ' + u.stats.watch.map(c => esc(alias(c))).join(', ') : ''}</span></span>${secOn ? [...new Set(cityAct(u).map(lead))].map(k => `<span class="ltr" style="background:${STRIDE[k][2]};color:${STRIDE[k][3]}">${k}</span>`).join('') : D.diff ? (u.stats.d.status === 'same' ? '' : `<span class="vd" style="background:${SCOL[u.stats.d.status]}33;color:var(--ink)">${SLBL[u.stats.d.status]}${u.stats.d.status === 'changed' ? ' ' + pm(u.stats.d) : ''}</span>`) : u.stats.watch.length ? '<span class="vd vd-watch">look</span>' : ''}</button>`).join('') + (rows.length > 150 ? `<p class="note">${rows.length - 150} more: narrow the search.</p>` : '')
+      : '<p class="note">Nothing matches that.</p>';
+    $('ulist').querySelectorAll('[data-u]').forEach(b => { b.onclick = () => openUnit(+b.dataset.u); b.onmouseenter = () => cityHover({unit: +b.dataset.u}); });
+  };
+  $('q').oninput = e => { q = e.target.value; list(); };
+  el.querySelectorAll('[data-sf],[data-cf],[data-all],[data-none]').forEach(b => b.onclick = () => secToggle(b));
+  list(); cityHover(null);
+}
+
+/* ---------- camera ---------- */
+let fly = null;
+function flyTo(pos, tgt) {
+  if (!cam) return;
+  if (RM) { cam.position.copy(pos); ctl.target.copy(tgt); return; }
+  fly = {t0: performance.now(), p0: cam.position.clone(), q0: ctl.target.clone(), p1: pos, q1: tgt};
+}
+function stepFly() {
+  const t = Math.min(1, (performance.now() - fly.t0) / 700), e = t < .5 ? 2*t*t : 1 - (-2*t + 2) ** 2 / 2;
+  cam.position.lerpVectors(fly.p0, fly.p1, e); ctl.target.lerpVectors(fly.q0, fly.q1, e);
+  if (t >= 1) fly = null;
+}
+const cell0 = () => 0;
+function home(now) {
+  if (!cam) return;
+  const narrow = ($('cv').clientWidth || innerWidth) < 700; let pos, tgt;
+  if (mode === 'city') {
+    const w = cityGeo.cols * cityGeo.cell, d = cityGeo.rows * cityGeo.cell, s = Math.max(w * 1.25, d * 1.6, cityGeo.top * 2.4, 16) * (narrow ? 1.5 : 1);
+    pos = new THREE.Vector3(w / 2 - s * .5, s * .7, d / 2 + s); tgt = new THREE.Vector3(w / 2 - cell0(), Math.min(7, cityGeo.top / 3), d / 2 - cell0());
+  } else {
+    const len = U.src.length * DZ, z = len / 2, H = Math.min(WRAP, Math.max(...LV[opt].fns.map(f => f.ins.length))) * BH;
+    const k = Math.max(.3, len / 49, H / 17) * (narrow ? 1.35 : 1);
+    pos = new THREE.Vector3(-42 * k, 25 * k, z + 13 * k); tgt = new THREE.Vector3(TX, Math.max(2.2, 4.5 * Math.min(k, H / 6)), z + 1);
+  }
+  if (now) { cam.position.copy(pos); ctl.target.copy(tgt); } else flyTo(pos, tgt);
+}
+function goLine(l, fid) {
+  if (mode !== 'unit' || !(l >= 1 && l <= U.src.length)) return;
+  pinned = fid ? {line: l, fid} : {line: l}; select(pinned, true);
+  if (!cam) return;
+  const set = LV[opt].per[l] || [], b = set.length && blockRef.find(r => r.f === set[0].f && r.k === set[0].k), y = b ? b.y : 1, z = b ? b.z : l * DZ;
+  const tz = (l * DZ + z) / 2, far = Math.max(1, Math.abs(l * DZ - z) / 14); moved = true;
+  flyTo(new THREE.Vector3(-13 * far, y * .6 + 8 * far, tz + 9 * far), new THREE.Vector3(TX / 2 + 1, y * .6 + .5, tz));
+}
+
+/* ---------- navigation between city and units ---------- */
+function syncChrome() {
+  const unit = mode === 'unit';
+  document.querySelectorAll('.ctl .u').forEach(e => e.hidden = !unit);
+  $('cityBtn').hidden = !(multi() && unit);
+  $('lvSeg').hidden = !(unit && D.levels.length > 1);
+  $('fnSel').hidden = !(unit && U && U.funcs.length > 1);
+  $('chgLbl').hidden = !(unit && D.diff);
+  $('secBtn').hidden = !((unit && SEC) || (!unit && multi())); $('secBtn').setAttribute('aria-pressed', secOn);
+  $('secBand').hidden = !(unit && SEC && secOn);
+  D.levels.forEach(l => { const b = $('lv-' + l.id); if (b) b.setAttribute('aria-pressed', l.id === opt); });
+}
+function openUnit(i, keepHash) {
+  U = D.units[i]; mode = 'unit'; pinned = hover = null; moved = false;
+  LV = {}; D.levels.forEach(l => LV[l.id] = level(U.asm[l.id] || []));
+  SEC = pickSec();
+  $('fnSel').innerHTML = '<option value="">Fly to…</option>' + U.funcs.map(f => `<option value="${esc(f.name)}">${esc(f.name)}()</option>`).join('');
+  syncChrome(); build(); home(true); if (!scene) select(null); renderFacts(); renderSec();
+  if (multi() && !keepHash) { try { history.replaceState(null, '', '#f-' + i); } catch (e) { location.hash = 'f-' + i; } }
+}
+function openCity() {
+  mode = 'city'; pinned = hover = null; moved = false; SEC = null;
+  syncChrome(); build(); home(true); if (!scene) renderPanel(); renderFacts();
+  try { history.replaceState(null, '', '#all'); } catch (e) {}
+}
+function setOpt(o) { opt = o; if (mode === 'unit' && SEC && SEC.auto) SEC = pickSec(); syncChrome(); renderSec(); build(); if (!scene) select(pinned, !!pinned); renderFacts(); store('opt', o); }
+
+/* ---------- findings ---------- */
+function renderFacts() {
+  const p = P(), hex = n => '#' + n.toString(16).padStart(6, '0'), lv0 = D.levels[0].id;
+  const kpi = a => $('kpis').innerHTML = a.map(([k, v]) => `<div><span>${k}</span><b class="big">${v}</b></div>`).join('');
+  const bind = () => { $('facts').querySelectorAll('[data-l]').forEach(x => x.onclick = () => { goLine(+x.dataset.l); toFig(); });
+    document.querySelectorAll('#facts [data-u], #ftab [data-u]').forEach(x => x.onclick = () => { openUnit(+x.dataset.u); toFig(); }); };
+  let cnt = {}, kc = {};
+  if (mode === 'city') {
+    const us = D.units, all = us.flatMap(u => u.asm[lv0].flatMap(f => f.ins)), tot = all.length;
+    all.forEach(x => cnt[x.c] = (cnt[x.c] || 0) + 1); us.forEach(u => u.kinds.forEach(k => kc[k] = (kc[k] || 0) + 1));
+    const ex = all.filter(x => x.l && !x.g).length, nr = all.filter(x => x.g).length;
+    $('factsH').textContent = D.diff ? 'What changed' : 'What is in here';
+    if (D.diff) {
+      const ch = us.map((u, i) => [u, i]).filter(([u]) => u.stats.d.status !== 'same').sort((a, b) => RANK[a[0].stats.d.status] - RANK[b[0].stats.d.status] || (b[0].stats.d.ia + b[0].stats.d.ir) - (a[0].stats.d.ia + a[0].stats.d.ir));
+      const ub = (u, i) => `<button class="lk mono" data-u="${i}">${esc(u.name)}</button>`;
+      kpi([['Changed', D.diff.changed], ['New', D.diff.added], ['Removed', D.diff.removed], ['The same', D.diff.same]]);
+      $('ftab').innerHTML = ch.length ? `<thead><tr><th>Function</th><th>Status</th><th class="r">Instr +/−</th><th class="r">Lines +/−</th><th>Signals</th></tr></thead><tbody>${ch.map(([u, i]) => { const d = u.stats.d;
+        return `<tr><td>${ub(u, i)}</td><td>${SLBL[d.status]}</td><td class="r">${pm(d)}</td><td class="r">+${d.la} −${d.lr}</td><td>${[d.check ? 'new check' : '', d.uncheck ? 'check removed' : '', d.calls_add.length ? 'calls ' + d.calls_add.map(s => esc(alias(s))).join(', ') : '', d.calls_rem.length ? 'drops ' + d.calls_rem.map(s => esc(alias(s))).join(', ') : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`; }).join('')}</tbody>` : '';
+      const chk = ch.filter(([u]) => u.stats.d.status === 'changed' && u.stats.d.check), sim = ch.filter(([u]) => u.stats.d.how === 'similar');
+      $('facts').innerHTML = [
+        !ch.length ? '<b>Nothing changed.</b> Every function has the same machine code in both files, once addresses are ignored.' : '',
+        chk.length ? `<b>Start here: ${chk.length === 1 ? 'one function' : chk.length + ' functions'} gained a check.</b> ${chk.map(([u, i]) => ub(u, i)).join(', ')} ${chk.length === 1 ? 'has' : 'have'} a new compare-and-branch that the old version lacked. When a release fixes a security bug, this is very often what the fix looks like, and the old version is the one without the check.` : '',
+        `<b>How "the same" is decided.</b> Instructions are compared after masking addresses, so a function that only moved, or only points at data that moved, counts as unchanged. ${D.diff.same} of ${us.length} functions are the same by that test.`,
+        D.kind === 'binary' ? `<b>How functions were paired.</b> These files have no names, so functions are matched first by identical code, then by similarity of their instructions and the library calls they make.${sim.length ? ` Paired by similarity: ${sim.map(([u, i]) => ub(u, i)).join(', ')}. If a pairing looks wrong, the function will show as almost entirely red and green.` : ''}` : '',
+      ].filter(Boolean).map(f => `<li>${f}</li>`).join('');
+    } else {
+    kpi([['Functions', us.length], ['Instructions', tot.toLocaleString()], ['Bytes of code', us.reduce((s, u) => s + u.stats.bytes, 0).toLocaleString()], ['Lines of reconstructed C', us.reduce((s, u) => s + u.stats.lines, 0).toLocaleString()]]);
+    const top = us.map((u, i) => [u, i]).sort((a, b) => b[0].stats[lv0] - a[0].stats[lv0]).slice(0, 10);
+    $('ftab').innerHTML = `<thead><tr><th>Biggest functions</th><th class="r">Instr</th><th class="r">Lines</th><th class="r">Calls out</th></tr></thead><tbody>${top.map(([u, i]) => `<tr><td><button class="lk mono" data-u="${i}">${esc(u.name)}</button></td><td class="r">${u.stats[lv0]}</td><td class="r">${u.stats.lines}</td><td class="r">${u.stats.calls.length}</td></tr>`).join('')}</tbody>`;
+    const w = {}; us.forEach((u, i) => u.stats.watch.forEach(s => (w[s] = w[s] || []).push(i)));
+    const called = {}; us.forEach(u => u.stats.calls.forEach(s => called[s] = (called[s] || 0) + 1));
+    const hubs = us.map((u, i) => [u, i, called[u.id] || 0]).filter(r => r[2] > 1).sort((a, b) => b[2] - a[2]).slice(0, 6);
+    $('facts').innerHTML = [
+      `<b>How sure is the line mapping?</b> ${Math.round(ex / tot * 100)}% of instructions are tied to a line by the decompiler itself. ${Math.round(nr / tot * 100)}% are attached to the nearest tagged neighbour and marked "nearby". ${Math.round((tot - ex - nr) / tot * 100)}% have no line (mostly padding).`,
+      Object.keys(w).length ? `<b>Calls worth a second look.</b> Not bugs, just the places a reviewer checks first, because these functions trust the caller about sizes: ${Object.entries(w).sort((a, b) => b[1].length - a[1].length).map(([s, a]) => `<code>${esc(alias(s))}</code> in ${a.slice(0, 4).map(i => `<button class="lk mono" data-u="${i}">${esc(us[i].name)}</button>`).join(', ')}${a.length > 4 ? ` and ${a.length - 4} more` : ''}`).join('; ')}.` : '',
+      hubs.length ? `<b>Most-called functions inside the program:</b> ${hubs.map(([u, i, n]) => `<button class="lk mono" data-u="${i}">${esc(u.name)}</button> (from ${n})`).join(', ')}.` : '',
+      `<b>Names.</b> A name like <code>FUN_00103b90</code> is Ghidra's placeholder (the address): the original names were stripped from the file. Library calls keep their real names because the program needs them to run.`
+    ].filter(Boolean).map(f => `<li>${f}</li>`).join('');
+    }
+  } else {
+    const cur = LV[opt], A = D.levels.map(l => LV[l.id]);
+    cur.flat.forEach(o => cnt[o.x.c] = (cnt[o.x.c] || 0) + 1); U.kinds.forEach(k => kc[k] = (kc[k] || 0) + 1);
+    $('factsH').textContent = D.kind === 'binary' ? 'About this function' : 'What the compiler did';
+    kpi([[D.kind === 'binary' ? 'Lines of reconstructed C' : 'Source lines', U.src.length], ...D.levels.map((l, i) => ['Instructions' + (D.levels.length > 1 ? ' at ' + esc(l.label) : ''), A[i].flat.length]), ['Bytes' + (D.levels.length > 1 ? ' ' + D.levels.map(l => esc(l.id)).join(' → ') : ''), A.map(a => a.bytes).join(' → ')]]);
+    const names = [...new Set(A.flatMap(a => a.fns.map(f => f.name)))], cntOf = (a, n) => { const f = a.fns.find(g => g.name === n); return f ? f.ins.length : null; };
+    $('ftab').innerHTML = names.length > 1 || D.levels.length > 1 ? `<thead><tr><th>Function</th><th class="r">Lines</th>${D.levels.map(l => `<th class="r">${esc(l.id)}</th>`).join('')}${D.levels.length > 1 ? '<th class="r">Change</th>' : ''}</tr></thead><tbody>${names.map(n => {
+      const f = U.funcs.find(g => g.name === n), c = A.map(a => cntOf(a, n)), a0 = c[0], a1 = c[c.length - 1];
+      return `<tr><td><code>${esc(n)}</code></td><td class="r">${f ? f.start + '–' + f.end : '—'}</td>${c.map(v => `<td class="r">${v == null ? '—' : v}</td>`).join('')}${D.levels.length > 1 ? `<td class="r">${a0 && a1 ? Math.round((a1 / a0 - 1) * 100) + '%' : '—'}</td>` : ''}</tr>`; }).join('')}</tbody>` : '';
+    const back = lv => { let s = 0, c = 0; lv.fns.forEach(f => { let prev = null; f.ins.forEach(x => { if (!x.l) return; if (prev != null && x.l !== prev) { c++; if (x.l < prev) s++; } prev = x.l; }); }); return c ? Math.round(s / c * 100) : 0; };
+    const tails = cur.fns.filter(f => { const x = f.ins.filter(i => i.c !== 'pad').pop(); return x && x.c === 'jmp' && (x.s || (x.t != null && !f.ins.some(i => i.a === x.t))); });
+    const inl = cur.flat.filter(o => o.x.f && o.x.l), inlFiles = [...new Set(inl.map(o => o.x.f))];
+    const top = Object.entries(cur.per).sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+    const dead = U.kinds.map((k, i) => k === 'dead' ? i + 1 : 0).filter(Boolean);
+    const watch = cur.flat.filter(o => o.x.w && o.x.l), tot = cur.flat.length, ex = cur.flat.filter(o => o.x.l && !o.x.g).length, nr = cur.flat.filter(o => o.x.g).length;
+    const gone = D.levels.length > 1 ? U.kinds.map((k, i) => k === 'code' && (A[0].per[i + 1] || []).length && !(A[A.length - 1].per[i + 1] || []).length ? i + 1 : 0).filter(Boolean) : [];
+    const lk = l => `<button class="lk" data-l="${l}">${l}</button>`;
+    if (D.diff) {
+      const fl = cur.flat, add = fl.filter(o => o.x.d && o.f.ver !== 'old'), rem = fl.filter(o => o.x.d && o.f.ver === 'old');
+      const byC = a => { const c = {}; a.forEach(o => c[o.x.c] = (c[o.x.c] || 0) + 1); return Object.entries(c).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${n} ${CLS[k][0].toLowerCase()}`).join(', '); };
+      const la = U.marks.map((m, i) => m === '+' ? i + 1 : 0).filter(Boolean), lr = U.marks.map((m, i) => m === '-' ? i + 1 : 0).filter(Boolean);
+      $('factsH').textContent = 'What changed';
+      kpi([['Instructions added', add.length], ['Instructions removed', rem.length], ['Lines added', la.length], ['Lines removed', lr.length]]);
+      const fnames = [...new Set(cur.fns.map(f => f.of))];
+      $('ftab').innerHTML = `<thead><tr><th>Function</th><th class="r">Old</th><th class="r">New</th><th class="r">Differ</th></tr></thead><tbody>${fnames.map(n => { const o = cur.fns.find(f => f.of === n && f.ver === 'old'), w = cur.fns.find(f => f.of === n && f.ver === 'new'), dd = [o, w].filter(Boolean).reduce((s, f) => s + f.ins.filter(x => x.d).length, 0);
+        return `<tr><td><code>${esc(n)}</code></td><td class="r">${o ? o.ins.length : (w ? 'same' : '—')}</td><td class="r">${w ? w.ins.length : '—'}</td><td class="r">${dd || 'none'}</td></tr>`; }).join('')}</tbody>`;
+      const quiet = U.funcs.filter(f => U.marks.slice(f.start - 1, f.end).some(Boolean) && !cur.fns.some(g => g.of === f.name && g.ins.some(x => x.d)));
+      const newCalls = [...new Set(add.filter(o => o.x.c === 'call' && o.x.s).map(o => o.x.s))], goneCalls = [...new Set(rem.filter(o => o.x.c === 'call' && o.x.s).map(o => o.x.s))];
+      const cmpA = add.filter(o => o.x.c === 'cmp' || o.x.c === 'jcc').length, cmpR = rem.filter(o => o.x.c === 'cmp' || o.x.c === 'jcc').length;
+      $('facts').innerHTML = [
+        !add.length && !rem.length ? `<b>No difference in the machine code${D.levels.length > 1 ? ' at ' + esc(lvLabel(opt)) : ''}.</b> Whatever changed in the text compiles to the same instructions.` : '',
+        cmpA > cmpR && add.some(o => o.x.c === 'cmp') ? `<b>More checking than before.</b> The new version has ${cmpA} compare/branch instructions the old one lacks, against ${cmpR} going the other way. A new check is the usual shape of a security fix. First added line: ${la.length ? lk(la[0]) : '—'}.` : '',
+        cmpR > cmpA && rem.some(o => o.x.c === 'cmp') ? `<b>Less checking than before.</b> ${cmpR} compare/branch instructions from the old version are gone, against ${cmpA} new ones. Worth asking why.` : '',
+        add.length ? `<b>Only in the new build:</b> ${byC(add)}.` : '', rem.length ? `<b>Only in the old build:</b> ${byC(rem)}.` : '',
+        newCalls.length ? `<b>Now calls:</b> ${newCalls.map(s => `<code>${esc(alias(s))}</code>`).join(', ')}.` : '', goneCalls.length ? `<b>No longer calls:</b> ${goneCalls.map(s => `<code>${esc(alias(s))}</code>`).join(', ')}.` : '',
+        quiet.length ? `<b>Edited, but compiles the same:</b> ${quiet.map(f => `<code>${esc(f.name)}</code> (line ${lk(f.start + U.marks.slice(f.start - 1, f.end).findIndex(Boolean))})`).join(', ')}. The text changed and the machine code did not: a rename, a comment, a cast, or a tidy-up.` : '',
+        la.length || lr.length ? `<b>Changed lines:</b> ${[...la.slice(0, 10), ...lr.slice(0, 10)].sort((a, b) => a - b).map(lk).join(', ')}${la.length + lr.length > 20 ? '…' : ''}.` : '',
+        `<b>How to read it.</b> Instructions are compared after masking jump targets and addresses, so code that only moved is not flagged. ${D.kind === 'binary' ? 'The C shown is Ghidra\'s reconstruction of each version; small differences in its wording are normal, so trust the instruction colours over the line colours.' : ''}`
+      ].filter(Boolean).map(f => `<li>${f}</li>`).join('');
+    } else
+    $('facts').innerHTML = [
+      D.levels.length > 1 ? `<b>Line order stops being a thing.</b> Each time the next instruction moves to a different line, how often does it jump <i>back</i> to an earlier one? ${D.levels.map((l, i) => `At ${esc(l.label)}: ${back(A[i])}%`).join('. ')}. That is the threads crossing.` : '',
+      D.kind === 'binary' ? `<b>How sure is the line mapping?</b> ${Math.round(ex / tot * 100)}% of these instructions are tied to a line by the decompiler itself; ${Math.round(nr / tot * 100)}% are attached to the nearest tagged neighbour ("nearby").` : '',
+      watch.length ? `<b>Calls worth a second look</b> (the places a reviewer checks first, not bugs): ${[...new Map(watch.map(o => [o.x.l, o])).values()].slice(0, 8).map(o => `<code>${esc(alias(o.x.s))}</code> at line ${lk(o.x.l)}`).join(', ')}.` : '',
+      tails.length ? `<b>Tail calls.</b> ${tails.map(f => `<code>${esc(f.name)}</code>`).join(' and ')} end${tails.length > 1 ? '' : 's'} by <i>jumping</i> into another function instead of calling it and returning, so that function's <code>ret</code> goes straight back to the original caller.` : '',
+      inl.length ? `<b>Inlining.</b> ${inl.length} instructions here come from ${inlFiles.map(esc).join(', ')}, pasted in at line ${lk(inl[0].x.l)} instead of being called.` : '',
+      top.length ? `<b>Busiest lines:</b> ${top.map(([l, s]) => `${lk(l)} (${s.length})`).join(', ')}.` : '',
+      gone.length ? `<b>Lines that vanish when optimised.</b> ${gone.length} line${gone.length > 1 ? 's have' : ' has'} instructions at ${esc(D.levels[0].label)} and none at ${esc(D.levels[D.levels.length - 1].label)}: ${gone.slice(0, 14).map(lk).join(', ')}${gone.length > 14 ? '…' : ''}. Usually the work was merged into a neighbour; occasionally the optimiser proved a check could never fire and removed it, which is worth knowing.` : '',
+      dead.length ? `<b>Compiled out.</b> ${dead.length} lines are switched off by <code>#if</code> in this configuration (${dead.slice(0, 20).map(lk).join(', ')}${dead.length > 20 ? '…' : ''}).` : ''
+    ].filter(Boolean).map(f => `<li>${f}</li>`).join('');
+  }
+  bind();
+  $('legend').innerHTML = Object.entries(CLS).map(([k, [n, c]]) => `<div><span class="sw" style="background:${k === 'pad' ? p.pad : c}"></span>${n} <span style="color:var(--mut)">· ${cnt[k] || 0}</span></div>`).join('')
+    + `<div><span class="sw" style="background:${WATCH}"></span>A call worth a second look</div>`
+    + (D.diff ? `<div><span class="sw" style="background:${ADD}"></span>Only in the new version</div><div><span class="sw" style="background:${REM}"></span>Only in the old version</div>` : '');
+  $('legend2').innerHTML = [['code', hex(p.hot), 'Code: the taller and greener, the more instructions'], ['comment', hex(p.comment), 'Comment'], ['pp', hex(p.pp), 'Preprocessor (#if, #define…)'], ['dead', hex(p.dead), 'Switched off by #if']]
+    .filter(([k]) => kc[k]).map(([k, c, n]) => `<div><span class="sw" style="background:${c}"></span>${n} <span style="color:var(--mut)">· ${kc[k]}</span></div>`).join('')
+    + (D.diff ? `<div><span class="sw" style="background:${ADD}"></span>Line added</div><div><span class="sw" style="background:${REM}"></span>Line removed</div>${mode === 'city' ? `<div><span class="sw" style="background:${CHG}"></span>Changed function</div>` : ''}` : '');
+}
+
+/* ---------- start ---------- */
+function route() {
+  const h = location.hash, m = h.match(/^#f-(\d+)$/);
+  if (h === '#security' && D.security) { secOn = true; const i = D.units.findIndex(u => u.id === D.security.unit); return openUnit(Math.max(0, i), true); }
+  if (m && D.units[+m[1]]) return openUnit(+m[1], true);
+  multi() ? openCity() : openUnit(0, true);
+}
+function start(data) {
+  D = data;
+  if (D.format !== 1 || !D.units || !D.units.length) { $('load').textContent = 'This data file is not something this page can read.'; return; }
+  $('ttl').textContent = D.title; $('lede').textContent = D.lede || ''; $('foot').textContent = D.footer || '';
+  if (D.footerLink) { const a = document.createElement('a'); a.href = D.footerLink[1]; a.textContent = D.footerLink[0]; $('foot').append(' ', a); }
+  opt = D.levels[D.levels.length - 1].id; const so = store('opt'); if (D.levels.some(l => l.id === so)) opt = so;
+  secOn = store('sec') === '1';
+  try { const v = JSON.parse(store('secf') || 'null'); if (v) { sOn = new Set([...v.s].filter(k => STRIDE[k])); cOn = new Set([...v.c].filter(k => CIAN[k])); } } catch (e) {}
+  $('lvSeg').innerHTML = D.levels.map(l => `<button id="lv-${esc(l.id)}" aria-pressed="false">${esc(l.label)}</button>`).join('');
+  D.levels.forEach(l => $('lv-' + l.id).onclick = () => setOpt(l.id));
+  $('tThreads').onchange = $('tJumps').onchange = $('tCalls').onchange = syncVis;
+  $('tChg').onchange = () => build();
+  $('secBtn').onclick = () => setSec(!secOn);
+  $('cityBtn').onclick = openCity;
+  $('reset').onclick = () => { pinned = null; moved = false; if (mode === 'unit') select(null); home(); };
+  $('goForm').onsubmit = e => { e.preventDefault(); goLine(parseInt($('goLine').value, 10)); };
+  $('fnSel').onchange = e => {
+    const f = U.funcs.find(g => g.name === e.target.value); e.target.value = ''; if (!f || !cam) return;
+    const b = blockRef.find(r => r.f.name === f.name), z = b ? b.z : ((f.start + f.end) / 2) * DZ, h = Math.min(WRAP, (LV[opt].fns.find(g => g.name === f.name) || {ins: []}).ins.length) * BH;
+    moved = true; flyTo(new THREE.Vector3(TX - 12, h * .6 + 5, z + 9 + h * .5), new THREE.Vector3(TX - 2, h / 2.4, z));
+  };
+  if (window.THREE && THREE.OrbitControls) {
+    try { init3dSafe(); } catch (e) { scene = null; $('fig').insertAdjacentHTML('beforeend', '<div class="load">WebGL is not available in this browser, so the model cannot draw. The lists and findings still work.</div>'); route(); }
+  } else { $('load').textContent = 'The 3D engine could not load. The lists and findings still work.'; route(); }
+  new MutationObserver(() => { build(); renderFacts(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { build(); renderFacts(); });
+  addEventListener('hashchange', route);
+}
+function init3dSafe() {
+  /* the scene needs a unit or the city in place before the first frame */
+  const h = location.hash, m = h.match(/^#f-(\d+)$/);
+  if (h === '#security' && D.security) { secOn = true; U = D.units[Math.max(0, D.units.findIndex(u => u.id === D.security.unit))]; }
+  else if (m && D.units[+m[1]]) U = D.units[+m[1]];
+  else if (!multi()) U = D.units[0];
+  mode = U ? 'unit' : 'city';
+  if (U) { LV = {}; D.levels.forEach(l => LV[l.id] = level(U.asm[l.id] || [])); SEC = pickSec();
+    $('fnSel').innerHTML = '<option value="">Fly to…</option>' + U.funcs.map(f => `<option value="${esc(f.name)}">${esc(f.name)}()</option>`).join(''); }
+  syncChrome(); init3d(); renderFacts(); renderSec();
+}
+const inline = $('data').textContent.trim();
+if (inline && inline !== '/*' + 'DATA*/') start(JSON.parse(inline));
+else {
+  (async () => {
+    try {
+      const r = await fetch('data.json'); if (!r.ok) throw new Error(r.status);
+      const rd = r.body.getReader(), parts = []; let n = 0;
+      for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; if ($('load')) $('load').textContent = `Loading the code… ${(n / 1024).toFixed(0)} KB`; }
+      start(JSON.parse(await new Blob(parts).text()));
+    } catch (e) { if ($('load')) $('load').textContent = 'Could not load data.json (it should sit beside this page).'; }
+  })();
+}
+}
+</script>
+</body>
+</html>

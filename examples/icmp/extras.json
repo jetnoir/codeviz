@@ -1,0 +1,347 @@
+{
+ "title": "icmp.c, before and after the compiler",
+ "lede": "The ICMP code from the lwIP TCP/IP stack (the bit that answers ping), as a model you can spin. The long strip on the ground is the source: one bar per line, raised by how many machine instructions that line became. The towers are the compiled functions, one block per x86-64 instruction, entry point at the bottom. The thin threads are gcc's debug line table: the compiler's own record of which line each instruction came from.",
+ "footerLink": [
+  "Source on GitHub (lwIP 2.2.0, BSD licence)",
+  "https://github.com/lwip-tcpip/lwip/blob/STABLE-2_2_0_RELEASE/src/core/ipv4/icmp.c"
+ ],
+ "tour": {
+  "icmp.c": [
+   [
+    117,
+    "Ping arrives (case ICMP_ECHO)"
+   ],
+   [
+    179,
+    "memcpy, inlined"
+   ],
+   [
+    214,
+    "Swap source and destination"
+   ],
+   [
+    215,
+    "Echo request becomes reply"
+   ],
+   [
+    219,
+    "Checksum patched, not recomputed"
+   ],
+   [
+    311,
+    "Tail call when optimised"
+   ],
+   [
+    359,
+    "Allocate an error reply"
+   ]
+  ]
+ },
+ "alias": {
+  "lwip_example_app_platform_assert": "assert (platform)"
+ },
+ "security": {
+  "scope": "A reading of this one file, as built here (lwIP 2.2.0, example-app config: broadcast and multicast ping off, ICMP checksum checking on, asserts on). It is a teaching threat model, not an audit of lwIP: the IP layer that calls this file does its own checks.",
+  "findings": [
+   {
+    "id": "reflect",
+    "letter": "S",
+    "stride": [
+     "S",
+     "D"
+    ],
+    "cia": [
+     "A"
+    ],
+    "verdict": "design",
+    "anchor": 214,
+    "lines": [
+     213,
+     214,
+     250,
+     251,
+     383,
+     391,
+     402
+    ],
+    "title": "Replies go wherever the sender says they came from",
+    "risk": "IP source addresses aren't checked by anyone. An attacker can forge a victim's address, and this device will dutifully send its echo replies and error messages to the victim.",
+    "control": "None here, and none possible: ICMP has no way to prove who sent a packet. A reply is the same size as the request, so there is no amplification.",
+    "fix": "Filter spoofed traffic at the network edge (BCP 38) and rate-limit ICMP output.",
+    "short": "Reflection"
+   },
+   {
+    "id": "smurf",
+    "letter": "D",
+    "stride": [
+     "D",
+     "S"
+    ],
+    "cia": [
+     "A"
+    ],
+    "verdict": "handled",
+    "anchor": 126,
+    "lines": [
+     121,
+     126,
+     127,
+     131,
+     136,
+     137
+    ],
+    "title": "Won't answer pings sent to everyone (smurf attack)",
+    "risk": "One forged ping to a broadcast or multicast address can make every host on the network reply to the victim at once: a classic amplification attack.",
+    "control": "With LWIP_BROADCAST_PING and LWIP_MULTICAST_PING off (the default, as here), these pings are dropped. The calling IP layer also skips error replies to broadcast and multicast.",
+    "fix": "Keep both options off unless you really need them.",
+    "short": "Smurf guard"
+   },
+   {
+    "id": "lengths",
+    "letter": "E",
+    "stride": [
+     "E",
+     "D"
+    ],
+    "cia": [
+     "I",
+     "A"
+    ],
+    "verdict": "handled",
+    "anchor": 96,
+    "lines": [
+     95,
+     96,
+     100,
+     105,
+     141
+    ],
+    "title": "Lengths are checked before bytes are read",
+    "risk": "Every length here comes from the attacker's packet. Reading past the end of a buffer can crash the device or leak or corrupt memory, which is the usual first step towards running someone else's code.",
+    "control": "The header length must be at least 20 bytes (line 96), at least 4 ICMP bytes must exist before the type is read (100), and the packet must hold a full echo header before it's treated as one (141).",
+    "fix": "Nothing needed. This is the pattern to look for in any parser.",
+    "short": "Length checks"
+   },
+   {
+    "id": "overflow",
+    "letter": "E",
+    "stride": [
+     "E"
+    ],
+    "cia": [
+     "I"
+    ],
+    "verdict": "handled",
+    "anchor": 163,
+    "lines": [
+     162,
+     163,
+     164,
+     165,
+     168,
+     173
+    ],
+    "title": "Size arithmetic can't wrap round",
+    "risk": "The new buffer size is packet length + header length in a 16-bit number. A big enough packet would wrap round to a tiny size, and the copies that follow would overflow it.",
+    "control": "Line 163 catches the wrap, and because unsigned overflow is well defined in C the optimiser must keep it. At -O2 gcc fuses lines 162–163 into one add plus 'jump if carry' (jb), which the debug info credits to line 95. Hover line 95 at -O2 to see it. Line 173 then makes sure the new buffer really holds the headers.",
+    "fix": "Nothing needed. It's a nice example of a check that survives optimisation but moves.",
+    "short": "Overflow check"
+   },
+   {
+    "id": "copy",
+    "letter": "E",
+    "stride": [
+     "E",
+     "I"
+    ],
+    "cia": [
+     "I",
+     "C"
+    ],
+    "verdict": "handled",
+    "anchor": 179,
+    "lines": [
+     179,
+     181,
+     187
+    ],
+    "title": "The copies are bounded",
+    "risk": "memcpy into a buffer is the classic place for a heap overflow.",
+    "control": "The memcpy of the IP header is covered by the check on line 173, and pbuf_copy returns an error rather than overrunning if the packet doesn't fit (187).",
+    "fix": "Nothing needed.",
+    "short": "Bounded copies"
+   },
+   {
+    "id": "uaf",
+    "letter": "E",
+    "stride": [
+     "E",
+     "D"
+    ],
+    "cia": [
+     "I",
+     "A"
+    ],
+    "verdict": "handled",
+    "anchor": 193,
+    "lines": [
+     149,
+     175,
+     183,
+     189,
+     193,
+     195,
+     282,
+     285,
+     291,
+     404
+    ],
+    "title": "Every buffer is freed exactly once",
+    "risk": "Freeing a buffer twice, or using it after it's freed, is a common memory-corruption bug in network code.",
+    "control": "Each exit path frees the packet once. When the packet is swapped for a bigger copy, the old one is freed and the pointer replaced straight away (193–195). Error replies free only their own buffer (404); the caller still owns the original.",
+    "fix": "Nothing needed.",
+    "short": "Free once"
+   },
+   {
+    "id": "checksum",
+    "letter": "T",
+    "stride": [
+     "T"
+    ],
+    "cia": [
+     "I"
+    ],
+    "verdict": "watch",
+    "anchor": 147,
+    "lines": [
+     147,
+     149,
+     150,
+     152
+    ],
+    "title": "A checksum catches accidents, not attackers",
+    "risk": "Someone on the path can change a packet in flight.",
+    "control": "Damaged echo requests are dropped (147). But anyone can recompute an Internet checksum, so this guards against line noise, not deliberate tampering. ICMP has no authentication at all.",
+    "fix": "If integrity matters, protect the traffic at a higher layer (IPsec, TLS).",
+    "short": "Checksum ≠ auth"
+   },
+   {
+    "id": "leak",
+    "letter": "I",
+    "stride": [
+     "I"
+    ],
+    "cia": [
+     "C"
+    ],
+    "verdict": "handled",
+    "anchor": 381,
+    "lines": [
+     353,
+     354,
+     355,
+     378,
+     381
+    ],
+    "title": "Error replies quote only what they should",
+    "risk": "Error messages quote part of the original packet. Quoting too much, or leaving fields unset, can send leftover memory out onto the network.",
+    "control": "The quote is capped at the IP header + 8 bytes, as RFC 792 asks (353), and never more than the packet holds (354). The unused header field is zeroed (378), so no stale memory goes out.",
+    "fix": "Nothing needed.",
+    "short": "Quote cap"
+   },
+   {
+    "id": "recon",
+    "letter": "I",
+    "stride": [
+     "I"
+    ],
+    "cia": [
+     "C"
+    ],
+    "verdict": "design",
+    "anchor": 117,
+    "lines": [
+     117,
+     215,
+     311
+    ],
+    "title": "Answering at all tells people you're there",
+    "risk": "Ping replies reveal that the device is alive, and 'port unreachable' errors reveal which ports are closed. Both help an attacker map a network.",
+    "control": "Inherent to ICMP. This file always answers unicast pings.",
+    "fix": "Where stealth matters, filter ICMP at a firewall or build with LWIP_ICMP off.",
+    "short": "Reconnaissance"
+   },
+   {
+    "id": "flood",
+    "letter": "D",
+    "stride": [
+     "D"
+    ],
+    "cia": [
+     "A"
+    ],
+    "verdict": "watch",
+    "anchor": 359,
+    "lines": [
+     168,
+     169,
+     171,
+     359,
+     360,
+     363
+    ],
+    "title": "No limit on how many replies it sends",
+    "risk": "A flood of pings or bad packets makes the device allocate a buffer and send a reply for each one, using up memory and bandwidth on a small device.",
+    "control": "Allocation failures are handled cleanly (169, 360): it drops the reply rather than crashing. But there is no rate limiting here or anywhere in lwIP. RFC 1812 recommends rate-limiting ICMP errors.",
+    "fix": "Rate-limit ICMP in the port or a firewall.",
+    "short": "No rate limit"
+   },
+   {
+    "id": "asserts",
+    "letter": "D",
+    "stride": [
+     "D"
+    ],
+    "cia": [
+     "A"
+    ],
+    "verdict": "watch",
+    "anchor": 182,
+    "lines": [
+     182,
+     199,
+     365
+    ],
+    "title": "'Can't happen' asserts stay in the build",
+    "risk": "If one of these impossible paths ever happens (say, a pool misconfigured at build time), the assert handler typically halts the device.",
+    "control": "They guard paths the comments say can't fail, and lines 182 and 199 still clean up after them. In this build each one compiles to a real call to the platform's assert handler: look for the blue call arcs.",
+    "fix": "Decide deliberately what your assert handler does in production.",
+    "short": "Asserts"
+   },
+   {
+    "id": "audit",
+    "letter": "R",
+    "stride": [
+     "R"
+    ],
+    "cia": [],
+    "verdict": "design",
+    "anchor": 91,
+    "lines": [
+     91,
+     92,
+     150,
+     243,
+     286,
+     292
+    ],
+    "title": "It counts, but doesn't record who",
+    "risk": "After an attack, there's no record of which addresses sent what, so it's hard to trace or prove what happened.",
+    "control": "Only counters (ICMP_STATS / MIB2). The debug messages that would name addresses (e.g. lines 369–373) compile to zero instructions in this build: hover them and the tower stays dark.",
+    "fix": "Normal for embedded stacks: log at a gateway or IDS if you need an audit trail.",
+    "short": "No audit trail"
+   }
+  ],
+  "unit": "icmp.c"
+ }
+}
