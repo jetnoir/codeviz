@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeviz — live demos</title>
+<style>
+  :root { --paper:#F3EFE4; --ink:#1C1A17; --teal:#0B5D63; --mut:#5b544a; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { background:var(--paper); color:var(--ink);
+         font-family:"Helvetica Neue",Arial,sans-serif; line-height:1.55;
+         -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:820px; margin:0 auto; padding:56px 24px 72px; }
+  .kicker { text-transform:uppercase; letter-spacing:.2em; font-size:11px;
+            color:var(--teal); margin:0 0 10px; }
+  h1 { font-size:46px; letter-spacing:-.02em; margin:0 0 8px; font-weight:800; }
+  .lede { max-width:62ch; color:var(--mut); margin:0; }
+  hr { border:0; border-top:1px solid rgba(28,26,23,.2); margin:34px 0 8px; }
+  ol { list-style:none; padding:0; margin:0; }
+  li { display:flex; gap:18px; align-items:baseline;
+       padding:18px 2px; border-bottom:1px solid rgba(28,26,23,.12); }
+  .no { font-variant-numeric:tabular-nums; color:var(--teal); font-weight:800;
+        width:2.3em; flex:none; }
+  a.title { color:var(--ink); text-decoration:none; font-weight:700; font-size:18px;
+            box-shadow:inset 0 -2px 0 var(--teal); }
+  a.title:hover { box-shadow:inset 0 -14px 0 rgba(11,93,99,.14); }
+  .desc { display:block; font-weight:400; font-size:13px; color:var(--mut); margin-top:3px; }
+  footer { margin-top:38px; font-size:11px; text-transform:uppercase; letter-spacing:.14em;
+           color:#6b665e; }
+  footer a { color:var(--ink); }
+  .note { font-size:12px; color:#6b665e; margin-top:22px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <p class="kicker">codeviz &middot; live demos</p>
+    <h1>codeviz</h1>
+    <p class="lede">A 3-D atlas of code and the machine instructions it becomes.
+      Each page below is a real export: drag to rotate, scroll to zoom, hover a line
+      on the ground or a block in a tower. Nothing to install.</p>
+    <hr>
+    <ol>
+      <li><span class="no">01</span><span>
+        <a class="title" href="demos/icmp/">Source &rarr; machine code</a>
+        <span class="desc">lwIP <code>icmp.c</code>, plain vs optimised, with the security lens</span>
+      </span></li>
+      <li><span class="no">02</span><span>
+        <a class="title" href="demos/ping/">From a stripped binary</a>
+        <span class="desc">Ubuntu&rsquo;s <code>ping</code>, no source &mdash; instructions mapped via Ghidra</span>
+      </span></li>
+      <li><span class="no">03</span><span>
+        <a class="title" href="demos/icmp_diff/">Compare two versions (source)</a>
+        <span class="desc">lwIP <code>icmp.c</code> 2.1.0 &rarr; 2.2.0: what changed</span>
+      </span></li>
+      <li><span class="no">04</span><span>
+        <a class="title" href="demos/pair_diff/">Compare two programs</a>
+        <span class="desc">two stripped builds of a small program, one patched</span>
+      </span></li>
+    </ol>
+    <p class="note">Best in a desktop browser with WebGL. The 3-D viewer loads three.js from a CDN,
+      so these pages need an internet connection.</p>
+    <footer>Source &amp; docs: <a href="https://github.com/jetnoir/codeviz">github.com/jetnoir/codeviz</a> &middot; ISC licence</footer>
+  </div>
+</body>
+</html>

@@ -10,10 +10,10 @@ codeviz is a single Windows 11 program written in Go. Double-click `codeviz.exe`
 
 | Example | Made with | Live page |
 |---|---|---|
-| lwIP `icmp.c`, plain vs optimised, with a security lens | From source | https://claude.ai/artifact/6y4yVdZAmuuZa1BJkxRX2g |
-| Ubuntu's `ping`, stripped, no source | From a program | https://claude.ai/artifact/LagwdsvEADkX7dx7PABXkf |
-| lwIP `icmp.c` 2.1.0 → 2.2.0 | Compare (source) | https://claude.ai/artifact/Fagthus8pbuYjFszQoevRN |
-| Two stripped builds of a small program, one patched | Compare (programs) | https://claude.ai/artifact/VxzaafeTEUpu6fvR5N11c2 |
+| lwIP `icmp.c`, plain vs optimised, with a security lens | From source | [live demo](https://jetnoir.github.io/codeviz/demos/icmp/) |
+| Ubuntu's `ping`, stripped, no source | From a program | [live demo](https://jetnoir.github.io/codeviz/demos/ping/) |
+| lwIP `icmp.c` 2.1.0 → 2.2.0 | Compare (source) | [live demo](https://jetnoir.github.io/codeviz/demos/icmp_diff/) |
+| Two stripped builds of a small program, one patched | Compare (programs) | [live demo](https://jetnoir.github.io/codeviz/demos/pair_diff/) |
 
 - Using the app and reading a page: [MANUAL.md](MANUAL.md)
 - Driving it from scripts or an agent: [API.md](API.md)
